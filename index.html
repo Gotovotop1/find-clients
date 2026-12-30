@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#14251d">
+<title>Лидоискатель: поиск клиентов для сайтов</title>
+<style>
+:root{--bg:#f6f4ef;--card:#fff;--ink:#14251d;--mut:#6d6a61;--line:#e4dfd4;--acc:#a8482a;--on:#fff;--soft:#f1e7da;--good:#2f7a52}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1612;--card:#19231d;--ink:#eee9df;--mut:#a5a89e;--line:#2d3a32;--acc:#e2905f;--on:#17110d;--soft:#243128;--good:#6fcf97}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:0 0 calc(90px + env(safe-area-inset-bottom))}
+[hidden]{display:none!important}
+main,header{max-width:900px;margin:auto;padding:0 14px}
+header{padding-top:18px;padding-bottom:6px}
+h1{font-size:24px}h2{font-size:17px;margin:18px 0 8px}
+.mut{color:var(--mut);font-size:14px}
+.box,.lead{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;margin-top:12px}
+input,select,textarea,button,.a{font:inherit;color:inherit;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px 13px}
+input,select,textarea{width:100%;font-size:16px}
+textarea{min-height:110px}
+button,.a{cursor:pointer;text-decoration:none;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px}
+.primary{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:600}
+.big{width:100%;font-size:17px;margin-top:14px;min-height:52px}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips button{border-radius:99px;min-height:40px;padding:8px 14px}
+.chips [aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.lead h3{font-size:17px;overflow-wrap:anywhere}
+.top{display:flex;gap:10px;justify-content:space-between;align-items:start}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}
+.tag{font-size:12px;border-radius:99px;padding:3px 10px;background:var(--soft)}
+.tag.hot{background:var(--acc);color:var(--on);font-weight:600}
+.tag.ok{color:var(--good)}
+.info{font-size:14px;color:var(--mut);margin-bottom:10px;overflow-wrap:anywhere}
+.info b{color:var(--ink);font-weight:600}
+.more{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;display:grid;gap:10px}
+label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+label textarea,label input,label select{color:var(--ink)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;justify-content:center;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom));z-index:5}
+nav button{flex:1;max-width:220px;border-color:transparent;font-size:15px}
+nav [aria-pressed=true]{background:var(--soft);font-weight:700}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:10px;text-align:center;font-size:12px;color:var(--mut)}
+.stats b{display:block;font-size:22px;color:var(--ink)}
+.filters{display:grid;grid-template-columns:1fr 200px;gap:8px;margin:10px 0}
+#status{margin-top:10px;min-height:22px}
+.spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px;margin-right:6px}
+@keyframes s{to{transform:rotate(1turn)}}
+#toast{position:fixed;left:50%;bottom:92px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:99px;padding:9px 18px;font-size:14px;z-index:9;white-space:nowrap}
+@media(max-width:560px){.filters{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.spin{animation:none}}
+</style>
+</head>
+<body>
+<header><h1>Лидоискатель</h1><p class="mut">Находит бизнесы в Украине, которым можно предложить сайт.</p></header>
+<main>
+<section id="p-search">
+<form class="box" id="form">
+<h2 style="margin-top:0">1. Выбери ниши <span class="mut">(можно несколько)</span></h2>
+<div class="chips" id="niches"></div>
+<h2>2. Где искать</h2>
+<input id="city" list="cities" placeholder="Город, например Львов" aria-label="Город" required>
+<datalist id="cities"></datalist>
+<button class="primary big" id="go">Найти клиентов</button>
+<div id="status" role="status" class="mut"></div>
+</form>
+<div id="results" hidden>
+<h2 id="count"></h2>
+<div class="chips" id="quick"></div>
+<div class="filters"><input id="q" type="search" placeholder="Поиск по названию или улице" aria-label="Поиск в результатах">
+<select id="sort" aria-label="Сортировка"><option value="best">Сначала лучшие</option><option value="name">По названию</option></select></div>
+<div id="list"></div>
+<button class="big" id="moreBtn">Показать ещё</button>
+</div>
+</section>
+
+<section id="p-mine" hidden>
+<div class="stats" id="stats"></div>
+<div class="chips" id="stTabs" style="margin-top:12px"></div>
+<div id="mine"></div>
+<form class="box row" id="manual"><input id="mn" required placeholder="Добавить вручную: название" aria-label="Название"><input id="mp" placeholder="Телефон" aria-label="Телефон"><button>Добавить</button></form>
+<div class="box"><h2 style="margin-top:0">Данные</h2><p class="mut">Список хранится в этом браузере. Чтобы перенести на другое устройство, скачай копию и загрузи её там.</p>
+<div class="row" style="margin-top:10px"><button id="csv">Таблица для Excel</button><button id="backup">Скачать копию</button><button id="restore">Загрузить копию</button><input type="file" id="file" accept=".json" hidden></div></div>
+</section>
+
+<section id="p-msg" hidden>
+<div class="box"><h2 style="margin-top:0">Шаблоны сообщений</h2><p class="mut">{название}, {город} и {ниша} подставятся сами. {имя} берётся из поля ниже.</p>
+<label style="margin-top:12px">Твоё имя<input id="t-me"></label>
+<label style="margin-top:12px">Русский<textarea id="t-ru"></textarea></label>
+<label style="margin-top:12px">Українська<textarea id="t-ua"></textarea></label>
+<label style="margin-top:12px">Напоминание<textarea id="t-rem"></textarea></label></div>
+<div class="box mut">Пиши лично и понемногу. Если человек отказался, ставь «Отказ» и больше не пиши.</div>
+</section>
+<p class="mut" style="margin-top:18px">Данные: © участники <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a>. База неполная, проверяй контакты перед сообщением.</p>
+</main>
+<nav><button data-p="search" aria-pressed="true">Поиск</button><button data-p="mine" id="navMine">Мои клиенты</button><button data-p="msg">Сообщения</button></nav>
+<div id="toast" role="status" hidden></div>
+<script>
+const $=id=>document.getElementById(id);
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
+const NICHES={
+'Стоматологии':['amenity=dentist','healthcare=dentist'],'Клиники':['amenity=clinic','amenity=doctors'],'Ветклиники':['amenity=veterinary'],
+'Салоны красоты':['shop=beauty'],'Парикмахерские':['shop=hairdresser'],'Массаж и спа':['shop=massage','leisure=spa'],
+'Автосервисы':['shop=car_repair'],'Шиномонтаж':['shop=tyres'],'Автомойки':['amenity=car_wash'],
+'Кафе и рестораны':['amenity=cafe','amenity=restaurant'],'Отели':['tourism=hotel','tourism=guest_house'],'Фитнес':['leisure=fitness_centre'],
+'Цветы':['shop=florist'],'Мебель':['shop=furniture'],'Стройматериалы':['shop=doityourself','shop=hardware'],
+'Юристы':['office=lawyer','office=notary'],'Недвижимость':['office=estate_agent'],'Автошколы':['amenity=driving_school']};
+const CITIES=['Киев','Львов','Одесса','Днепр','Харьков','Запорожье','Кривой Рог','Николаев','Винница','Херсон','Полтава','Чернигов','Черкассы','Житомир','Сумы','Хмельницкий','Ровно','Ивано-Франковск','Тернополь','Луцк','Ужгород','Черновцы','Кропивницкий','Белая Церковь','Кременчуг'];
+const APIS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
+const STAT=['Новый','Написал','Ответил','Сделка','Отказ'];
+const QUICK={'Без сайта':l=>!l.site,'Есть телефон':l=>l.phone,'Есть соцсети':l=>l.social,'Есть email':l=>l.email,'Не сохранённые':l=>!mine[l.id]};
+const DEF={ru:'Здравствуйте! Меня зовут {имя}, я делаю сайты. Увидел «{название}» ({город}) и подумал, что вам может пригодиться сайт с записью онлайн. Могу бесплатно набросать черновик первого экрана. Интересно? Если нет, просто напишите, больше не побеспокою.',
+ua:'Добрий день! Мене звати {имя}, я роблю сайти. Побачив «{название}» ({город}) і подумав, що вам може стати в пригоді сайт із записом онлайн. Можу безкоштовно накидати чернетку першого екрана. Цікаво? Якщо ні, просто напишіть, більше не турбуватиму.',
+rem:'Здравствуйте! Писал вам про сайт для «{название}». Напоминаю один раз: черновик всё ещё могу сделать. Если неактуально, просто напишите.'};
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
+const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('Браузер не даёт сохранить данные')}};
+let mine=load('lf_mine',{}),tpl={...DEF,...load('lf_tpl',{})},picked=new Set(load('lf_niches',['Стоматологии'])),found=[],on=new Set(),limit=30,stTab='Все',ctl;
+let tm;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,1800)}
+const today=()=>new Date().toISOString().slice(0,10);
+const persist=()=>{store('lf_mine',mine);const n=Object.keys(mine).length;$('navMine').textContent=n?`Мои клиенты (${n})`:'Мои клиенты'};
+
+function chips(box,names,isOn,click){box.replaceChildren(...names.map(([k,label])=>{const b=el('button','',label);b.type='button';b.setAttribute('aria-pressed',isOn(k));b.onclick=()=>click(k);return b}))}
+function drawNiches(){chips($('niches'),Object.keys(NICHES).map(k=>[k,k]),k=>picked.has(k),k=>{picked.has(k)?picked.delete(k):picked.add(k);store('lf_niches',[...picked]);drawNiches()})}
+CITIES.concat('Вся Украина').forEach(c=>$('cities').append(new Option(c)));
+
+function query(city){
+ const esc=s=>s.replace(/["\\]/g,''),names=[...picked].filter(n=>NICHES[n]);
+ const tags=[...new Set(names.flatMap(n=>NICHES[n]))].map(t=>t.split('='));
+ let q='[out:json][timeout:90];area["ISO3166-1"="UA"]["admin_level"="2"]->.a;';
+ if(city){const c=esc(city);q+=`(${['name','name:uk','name:ru'].map(k=>`rel(area.a)["boundary"="administrative"]["${k}"="${c}"];`).join('')});map_to_area->.a;`}
+ return q+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"](area.a);`).join('')});out tags center;`}
+
+const get=(t,...k)=>{for(const x of k)if(t[x])return String(t[x]).trim();return ''};
+const web=u=>{if(!u)return '';u=u.split(';')[0].trim();if(!/^[a-z]+:/i.test(u))u='https://'+u;return /^https?:\/\//i.test(u)?u:''};
+function toLead(e,city){
+ const t=e.tags||{};let site=web(get(t,'website','contact:website','url'));
+ let ig=get(t,'contact:instagram'),fb=get(t,'contact:facebook');
+ if(/instagram\.com/i.test(site)){ig=ig||site;site=''}else if(/facebook\.com/i.test(site)){fb=fb||site;site=''}
+ if(ig&&!/^https?:/i.test(ig))ig='https://instagram.com/'+encodeURIComponent(ig.replace('@',''));
+ if(fb&&!/^https?:/i.test(fb))fb='https://facebook.com/'+encodeURIComponent(fb);
+ const niche=[...picked].find(n=>NICHES[n]?.some(x=>{const [k,v]=x.split('=');return t[k]===v}))||'';
+ return {id:e.type+e.id,name:get(t,'name:uk','name'),niche,city:get(t,'addr:city')||city,address:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', '),
+  phone:get(t,'phone','contact:phone','contact:mobile','mobile').split(';')[0],email:get(t,'email','contact:email').split(';')[0],site,ig:web(ig),fb:web(fb),social:!!(ig||fb),hours:get(t,'opening_hours'),
+  map:`https://www.openstreetmap.org/${e.type}/${e.id}`}}
+const score=l=>(l.site?0:50)+(l.phone?30:0)+(l.social?12:0)+(l.email?8:0)+(l.address?3:0);
+
+async function fetchData(q,signal){
+ let last='';
+ for(const url of APIS){
+  try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({data:q}),signal});
+   if(!r.ok){last='сервер занят ('+r.status+')';continue}
+   const j=await r.json();if(j.remark){last='запрос слишком большой для сервера';continue}
+   return j.elements}
+  catch(e){if(signal.aborted)throw e;last='нет ответа от сервера'}}
+ throw new Error(last)}
+
+$('form').onsubmit=async e=>{e.preventDefault();
+ if(![...picked].some(n=>NICHES[n])){$('status').textContent='Выбери хотя бы одну нишу.';return}
+ let city=$('city').value.trim();if(/^(вся\s+)?(украина|україна)$/i.test(city))city='';
+ ctl?.abort();ctl=new AbortController();const c=ctl;const stop=setTimeout(()=>c.abort(),100000);
+ $('go').disabled=true;$('status').replaceChildren(el('span','spin'),city?'Ищу, обычно меньше минуты…':'Ищу по всей стране, это долго. Если не выйдет, выбери город.');
+ try{found=(await fetchData(query(city),c.signal)).map(x=>toLead(x,city)).filter(l=>l.name);limit=30;on.clear();$('results').hidden=!found.length;
+  $('status').textContent=found.length?'':'Ничего не нашлось. Проверь написание города или добавь ниши.';drawList();if(found.length)$('results').scrollIntoView({behavior:'smooth'})}
+ catch(err){$('status').textContent=`Не получилось: ${c.signal.aborted?'слишком долго':err.message}. Подожди минуту и нажми ещё раз.`}
+ clearTimeout(stop);$('go').disabled=false};
+
+function filtered(){const q=$('q').value.trim().toLowerCase();
+ return found.filter(l=>[...on].every(k=>QUICK[k](l))&&(!q||(l.name+' '+l.address).toLowerCase().includes(q)))
+  .sort((a,b)=>$('sort').value==='name'?a.name.localeCompare(b.name,'uk'):score(b)-score(a)||a.name.localeCompare(b.name,'uk'))}
+function drawList(){const all=filtered();$('count').textContent=`Найдено: ${found.length}`+(all.length!==found.length?`, показано по фильтрам: ${all.length}`:'');
+ chips($('quick'),Object.keys(QUICK).map(k=>[k,`${k} ${found.filter(QUICK[k]).length}`]),k=>on.has(k),k=>{on.has(k)?on.delete(k):on.add(k);limit=30;drawList()});
+ $('list').replaceChildren(...all.slice(0,limit).map(l=>card(l,false)));$('moreBtn').hidden=all.length<=limit}
+$('moreBtn').onclick=()=>{limit+=30;drawList()};$('q').oninput=$('sort').onchange=()=>{limit=30;drawList()};
+
+const link=(t,u,c='a')=>{const a=el('a',c,t);a.href=u;if(u.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer'}return a};
+const fill=(s,l)=>s.replaceAll('{имя}',tpl.me||'{имя}').replaceAll('{название}',l.name).replaceAll('{город}',l.city||'ваш город').replaceAll('{ниша}',(l.niche||'').toLowerCase());
+function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Скопировано'),()=>toast('Не вышло, выдели текст вручную'))}
+function intl(p){let d=p.replace(/\D/g,'');if(d.length===10&&d[0]==='0')d='38'+d;return d.length>=11?d:''}
+const days=d=>Math.floor((Date.parse(today())-Date.parse(d))/864e5);
+
+function card(l,saved){
+ const c=el('article','lead'),top=el('div','top');top.append(el('h3','',l.name));c.append(top);
+ const tags=el('div','tags');tags.append(el('span',l.site?'tag ok':'tag hot',l.site?'Есть сайт':'Сайт не указан'));
+ if(l.niche)tags.append(el('span','tag',l.niche));
+ if(saved&&l.status==='Написал'&&l.date&&days(l.date)>=3)tags.append(el('span','tag hot','Пора напомнить'));
+ c.append(tags);
+ const info=el('div','info');const line=[l.city,l.address].filter(Boolean).join(', ');if(line)info.append(el('div','',line));
+ if(l.phone)info.append(el('b','',l.phone));if(l.email)info.append(el('div','',l.email));if(l.hours)info.append(el('div','',l.hours));c.append(info);
+ const r=el('div','row');
+ if(l.phone){r.append(link('Позвонить','tel:'+l.phone.replace(/[^\d+]/g,'')));const n=intl(l.phone);if(n)r.append(link('Viber',`viber://chat?number=%2B${n}`),link('Telegram',`https://t.me/+${n}`))}
+ if(l.ig)r.append(link('Instagram',l.ig));if(l.fb)r.append(link('Facebook',l.fb));
+ if(l.site)r.append(link('Сайт',l.site));
+ r.append(link(l.site?'Google':'Проверить в Google','https://www.google.com/search?q='+encodeURIComponent(l.name+' '+(l.city||''))));
+ if(l.map)r.append(link('Карта',l.map));
+ if(!saved){const b=el('button','primary',mine[l.id]?'Сохранён ✓':'Сохранить');b.disabled=!!mine[l.id];b.onclick=()=>{mine[l.id]={...l,status:'Новый',note:'',date:''};persist();b.textContent='Сохранён ✓';b.disabled=true;toast('Добавлен в «Мои клиенты»')};r.append(b);c.append(r);return c}
+ c.append(r);
+ const m=el('div','more'),lab=(t,x)=>{const a=el('label','',t);a.append(x);return a};
+ const st=el('select');STAT.forEach(s=>st.append(new Option(s,s,false,s===l.status)));
+ st.onchange=()=>{l.status=st.value;if(st.value==='Написал')l.date=today();persist();drawMine()};
+ const note=el('textarea');note.value=l.note||'';note.style.minHeight='60px';note.placeholder='Что ответили, когда перезвонить…';note.oninput=()=>{l.note=note.value;persist()};
+ m.append(lab(l.date?`Статус (написал ${l.date.split('-').reverse().join('.')})`:'Статус',st),lab('Заметка',note));
+ const t=el('textarea');t.hidden=true;t.setAttribute('aria-label','Сообщение');
+ const br=el('div','row');[['Сообщение','ru'],['Українською','ua'],['Напоминание','rem']].forEach(([n,k])=>{const b=el('button','',n);b.onclick=()=>{t.hidden=false;t.value=fill(tpl[k],l);cp.hidden=false};br.append(b)});
+ const cp=el('button','primary','Копировать');cp.hidden=true;cp.onclick=()=>copy(t.value);
+ const del=el('button','','Удалить');del.onclick=()=>{if(del.textContent==='Удалить'){del.textContent='Точно удалить?';return}delete mine[l.id];persist();drawMine()};
+ br.append(cp,del);m.append(br,t);c.append(m);return c}
+
+function drawMine(){const all=Object.values(mine);
+ $('stats').replaceChildren(...[['Всего',all.length],['Написал',all.filter(l=>['Написал','Ответил','Сделка','Отказ'].includes(l.status)).length],['Ответили',all.filter(l=>['Ответил','Сделка'].includes(l.status)).length],['Сделки',all.filter(l=>l.status==='Сделка').length]].map(([n,v])=>{const d=el('div','',n);d.prepend(el('b','',v));return d}));
+ chips($('stTabs'),['Все',...STAT].map(s=>[s,`${s} ${s==='Все'?all.length:all.filter(l=>l.status===s).length}`]),s=>s===stTab,s=>{stTab=s;drawMine()});
+ const list=all.filter(l=>stTab==='Все'||l.status===stTab);
+ $('mine').replaceChildren(...(list.length?list.map(l=>card(l,true)):[el('p','box mut',all.length?'В этом статусе пока никого.':'Пока пусто. Найди клиентов на вкладке «Поиск» и нажми «Сохранить».')]))}
+$('manual').onsubmit=e=>{e.preventDefault();const name=$('mn').value.trim();if(!name)return;const id='m'+Date.now();mine[id]={id,name,phone:$('mp').value.trim(),city:'',status:'Новый',note:'',date:''};persist();e.target.reset();stTab='Все';drawMine()};
+
+function download(name,text,type){const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('csv').onclick=()=>{const cell=v=>{let s=String(v??'');if(/^[=+\-@\t]/.test(s))s=' '+s;return '"'+s.replace(/"/g,'""')+'"'};
+ const rows=[['Название','Ниша','Город','Адрес','Телефон','Email','Сайт','Статус','Дата','Заметка'],...Object.values(mine).map(l=>[l.name,l.niche,l.city,l.address,l.phone,l.email,l.site,l.status,l.date,l.note])];
+ download('clients.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'text/csv')};
+$('backup').onclick=()=>download('clients-backup.json',JSON.stringify({mine,tpl}),'application/json');
+$('restore').onclick=()=>$('file').click();
+$('file').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());let n=0;
+  for(const [id,l] of Object.entries(j.mine||{})){if(!l||typeof l.name!=='string'||id==='__proto__')continue;const o={id,status:STAT.includes(l.status)?l.status:'Новый'};
+   for(const k of ['name','niche','city','address','phone','email','hours','note','date'])o[k]=typeof l[k]==='string'?l[k]:'';
+   for(const k of ['site','ig','fb','map'])o[k]=web(typeof l[k]==='string'?l[k]:'');mine[id]=o;n++}
+  persist();drawMine();toast(`Загружено: ${n}`)}catch{toast('Этот файл не подходит')}e.target.value=''};
+
+for(const k of ['me','ru','ua','rem']){const t=$('t-'+k);t.value=tpl[k]||'';t.oninput=()=>{tpl[k]=t.value;store('lf_tpl',tpl)}}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const p of ['search','mine','msg'])$('p-'+p).hidden=p!==b.dataset.p;if(b.dataset.p==='mine')drawMine();if(b.dataset.p==='search'&&found.length)drawList();scrollTo(0,0)});
+drawNiches();persist();
+</script>
+</body>
+</html>
