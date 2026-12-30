@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="theme-color" content="#14251d">
-<title>Лидоискатель: поиск клиентов для сайтов</title>
+<title>Лидоискатель</title>
 <style>
 :root{--bg:#f6f4ef;--card:#fff;--ink:#14251d;--mut:#6d6a61;--line:#e4dfd4;--acc:#a8482a;--on:#fff;--soft:#f1e7da;--good:#2f7a52}
 @media(prefers-color-scheme:dark){:root{--bg:#0f1612;--card:#19231d;--ink:#eee9df;--mut:#a5a89e;--line:#2d3a32;--acc:#e2905f;--on:#17110d;--soft:#243128;--good:#6fcf97}}
@@ -53,28 +53,49 @@ nav [aria-pressed=true]{background:var(--soft);font-weight:700}
 #toast{position:fixed;left:50%;bottom:92px;translate:-50% 0;background:var(--ink);color:var(--bg);border-radius:99px;padding:9px 18px;font-size:14px;z-index:9;white-space:nowrap}
 @media(max-width:560px){.filters{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}}
+.field{display:grid;gap:6px;margin-bottom:14px}.field>span{font-weight:600}
+.picker{width:100%;justify-content:space-between;text-align:left;min-height:50px}
+.picker::after{content:"▾"}
+dialog{margin:auto auto 0;width:min(620px,100%);max-width:100%;max-height:85dvh;border:0;border-radius:22px 22px 0 0;background:var(--card);color:var(--ink);padding:0}
+dialog[open]{display:flex;flex-direction:column}
+dialog::backdrop{background:#0009}
+.shead{padding:14px 16px 8px;display:grid;gap:8px}
+.sbody{overflow:auto;padding:0 16px 8px}
+.sbody h4{margin:12px 0 6px;font-size:13px;color:var(--mut)}
+.sfoot{display:flex;gap:8px;padding:10px 16px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sfoot button{flex:1}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.seg button{flex-direction:column;gap:0;line-height:1.3}
+.seg small{color:var(--mut);font-size:11px}
+.seg [aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 2px var(--acc) inset}
+.quickrow{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px}.quickrow button{white-space:nowrap;flex:none}
+.tag.warm{border:1px solid var(--acc)}
+.actions2{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.actions2 button{min-height:34px;padding:6px 10px;font-size:13px}
+details.extra{margin-top:10px}details.extra summary{cursor:pointer;color:var(--mut);font-size:14px;padding:6px 0}
 </style>
 </head>
 <body>
-<header><h1>Лидоискатель</h1><p class="mut">Находит бизнесы в Украине, которым можно предложить сайт.</p></header>
+<header><h1>Лидоискатель</h1><p class="mut">Находит бизнесы, которым можно предложить сайт.</p></header>
 <main>
 <section id="p-search">
 <form class="box" id="form">
-<h2 style="margin-top:0">1. Выбери ниши <span class="mut">(можно несколько)</span></h2>
-<div class="chips" id="niches"></div>
-<h2>2. Где искать</h2>
-<input id="city" list="cities" placeholder="Город, например Львов" aria-label="Город" required>
-<datalist id="cities"></datalist>
+<div class="field"><span>Что ищем</span><button type="button" class="picker" id="openN"></button></div>
+<div class="field"><span>Страна</span><select id="country" aria-label="Страна"></select></div>
+<div class="field"><span>Город</span><input id="city" placeholder="Например Львов. Пусто = вся страна" aria-label="Город"></div>
+<div class="field"><span>Откуда брать</span><div class="seg"><button type="button" data-src="osm">OpenStreetMap<small>бесплатно, сайты часто неизвестны</small></button><button type="button" data-src="google">Google Maps<small>сайты и рейтинг, нужен ключ</small></button></div></div>
 <button class="primary big" id="go">Найти клиентов</button>
 <div id="status" role="status" class="mut"></div>
+<div class="chips quickrow" id="history" style="margin-top:8px"></div>
 </form>
+<dialog id="sheet" aria-label="Выбор ниш"><div class="shead"><b>Выбери ниши</b><input id="nq" type="search" placeholder="Поиск ниши" aria-label="Поиск ниши"></div><div class="sbody" id="niches"></div><div class="sfoot"><button type="button" id="nclear">Очистить</button><button type="button" class="primary" id="ndone">Готово</button></div></dialog>
 <div id="results" hidden>
 <h2 id="count"></h2>
-<div class="chips" id="quick"></div>
+<div class="chips quickrow" id="quick"></div><p class="mut" id="attr"></p>
 <div class="filters"><input id="q" type="search" placeholder="Поиск по названию или улице" aria-label="Поиск в результатах">
 <select id="sort" aria-label="Сортировка"><option value="best">Сначала лучшие</option><option value="name">По названию</option></select></div>
 <div id="list"></div>
-<button class="big" id="moreBtn">Показать ещё</button>
+<button class="big" id="saveAll">Сохранить всех горячих</button><button class="big" id="moreBtn">Показать ещё</button>
 </div>
 </section>
 
@@ -88,72 +109,114 @@ nav [aria-pressed=true]{background:var(--soft);font-weight:700}
 </section>
 
 <section id="p-msg" hidden>
-<div class="box"><h2 style="margin-top:0">Шаблоны сообщений</h2><p class="mut">{название}, {город} и {ниша} подставятся сами. {имя} берётся из поля ниже.</p>
+<div class="box"><h2 style="margin-top:0">Ключ Google</h2>
+<p class="mut">Нужен для поиска по Google Maps. Хранится только в этом браузере.</p>
+<label style="margin-top:10px">API-ключ<input id="gkey" type="password" autocomplete="off" placeholder="AIza…"></label>
+<p class="mut" id="usage" style="margin-top:8px"></p>
+<details class="extra"><summary>Как получить ключ</summary><ol class="mut" style="padding-left:20px"><li>Открой console.cloud.google.com и создай проект.</li><li>Подключи платёжный аккаунт (нужна карта).</li><li>Включи «Places API (New)» и «PageSpeed Insights API».</li><li>Создай API key и ограничь его: сайт gotovotop1.github.io/* и только эти два API.</li><li>Поставь в квотах дневной лимит, чтобы не списали деньги.</li></ol></details></div>
+<div class="box"><h2 style="margin-top:0">Шаблоны сообщений</h2><p class="mut">{название}, {город}, {ниша} и {имя} подставятся сами.</p>
 <label style="margin-top:12px">Твоё имя<input id="t-me"></label>
 <label style="margin-top:12px">Русский<textarea id="t-ru"></textarea></label>
 <label style="margin-top:12px">Українська<textarea id="t-ua"></textarea></label>
+<label style="margin-top:12px">English<textarea id="t-en"></textarea></label>
 <label style="margin-top:12px">Напоминание<textarea id="t-rem"></textarea></label></div>
-<div class="box mut">Пиши лично и понемногу. Если человек отказался, ставь «Отказ» и больше не пиши.</div>
+<div class="box mut">Пиши лично и понемногу. Если человек отказался, ставь «Отказ» и больше не пиши. В некоторых странах (например в ЕС) холодные письма ограничены законом, проверь это перед рассылкой.</div>
 </section>
 <p class="mut" style="margin-top:18px">Данные: © участники <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" style="color:inherit">OpenStreetMap</a>. База неполная, проверяй контакты перед сообщением.</p>
 </main>
-<nav><button data-p="search" aria-pressed="true">Поиск</button><button data-p="mine" id="navMine">Мои клиенты</button><button data-p="msg">Сообщения</button></nav>
+<nav><button data-p="search" aria-pressed="true">Поиск</button><button data-p="mine" id="navMine">Мои клиенты</button><button data-p="msg">Настройки</button></nav>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=id=>document.getElementById(id);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e};
-const NICHES={
-'Стоматологии':['amenity=dentist','healthcare=dentist'],'Клиники':['amenity=clinic','amenity=doctors'],'Ветклиники':['amenity=veterinary'],
-'Салоны красоты':['shop=beauty'],'Парикмахерские':['shop=hairdresser'],'Массаж и спа':['shop=massage','leisure=spa'],
-'Автосервисы':['shop=car_repair'],'Шиномонтаж':['shop=tyres'],'Автомойки':['amenity=car_wash'],
-'Кафе и рестораны':['amenity=cafe','amenity=restaurant'],'Отели':['tourism=hotel','tourism=guest_house'],'Фитнес':['leisure=fitness_centre'],
-'Цветы':['shop=florist'],'Мебель':['shop=furniture'],'Стройматериалы':['shop=doityourself','shop=hardware'],
-'Юристы':['office=lawyer','office=notary'],'Недвижимость':['office=estate_agent'],'Автошколы':['amenity=driving_school']};
-const CITIES=['Киев','Львов','Одесса','Днепр','Харьков','Запорожье','Кривой Рог','Николаев','Винница','Херсон','Полтава','Чернигов','Черкассы','Житомир','Сумы','Хмельницкий','Ровно','Ивано-Франковск','Тернополь','Луцк','Ужгород','Черновцы','Кропивницкий','Белая Церковь','Кременчуг'];
+const GROUPS={
+'Медицина':{'Стоматологии':['amenity=dentist','healthcare=dentist'],'Клиники':['amenity=clinic','amenity=doctors'],'Ветклиники':['amenity=veterinary'],'Оптика':['shop=optician'],'Физиотерапия':['healthcare=physiotherapist']},
+'Красота и спорт':{'Салоны красоты':['shop=beauty'],'Парикмахерские':['shop=hairdresser'],'Массаж и спа':['shop=massage','leisure=spa'],'Тату':['shop=tattoo'],'Фитнес':['leisure=fitness_centre']},
+'Авто':{'Автосервисы':['shop=car_repair'],'Шиномонтаж':['shop=tyres'],'Автомойки':['amenity=car_wash'],'Автосалоны':['shop=car'],'Автошколы':['amenity=driving_school']},
+'Еда и отдых':{'Кафе и рестораны':['amenity=cafe','amenity=restaurant'],'Пекарни':['shop=bakery','shop=pastry'],'Отели':['tourism=hotel','tourism=guest_house'],'Базы отдыха':['tourism=chalet','tourism=camp_site']},
+'Услуги':{'Юристы':['office=lawyer','office=notary'],'Бухгалтеры':['office=accountant'],'Недвижимость':['office=estate_agent'],'Химчистки':['shop=dry_cleaning','shop=laundry'],'Фотостудии':['craft=photographer','shop=photo'],'Стройка и ремонт':['craft=electrician','craft=plumber','craft=builder','craft=roofer']},
+'Магазины':{'Цветы':['shop=florist'],'Мебель':['shop=furniture'],'Стройматериалы':['shop=doityourself','shop=hardware'],'Зоомагазины':['shop=pet'],'Одежда':['shop=clothes']}};
+const NICHES=Object.assign({},...Object.values(GROUPS));
+const CC='AD AE AF AG AL AM AO AR AT AU AZ BA BB BD BE BF BG BH BI BJ BN BO BR BS BT BW BY BZ CA CD CF CG CH CI CL CM CN CO CR CU CV CY CZ DE DJ DK DM DO DZ EC EE EG ER ES ET FI FJ FM FR GA GB GD GE GH GM GN GQ GR GT GW GY HN HR HT HU ID IE IL IN IQ IR IS IT JM JO JP KE KG KH KI KM KN KP KR KW KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MG MH MK ML MM MN MR MT MU MV MW MX MY MZ NA NE NG NI NL NO NP NR NZ OM PA PE PG PH PK PL PT PW PY QA RO RS RU RW SA SB SC SD SE SG SI SK SL SM SN SO SR SS ST SV SY SZ TD TG TH TJ TL TM TN TO TR TT TV TZ UA UG US UY UZ VA VC VE VN VU WS YE ZA ZM ZW'.split(' ');
+const cname=c=>{try{return new Intl.DisplayNames(['ru'],{type:'region'}).of(c)}catch{return c}};
 const APIS=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter'];
 const STAT=['Новый','Написал','Ответил','Сделка','Отказ'];
-const QUICK={'Без сайта':l=>!l.site,'Есть телефон':l=>l.phone,'Есть соцсети':l=>l.social,'Есть email':l=>l.email,'Не сохранённые':l=>!mine[l.id]};
+const hasSite=l=>l.verdict==='yes'||(!l.verdict&&!!l.site);
+const noSite=l=>l.verdict==='no'||(!l.verdict&&!l.site&&l.src==='google');
+const weak=l=>l.audit&&(l.audit.mobile===false||l.audit.speed<50);
+const heat=l=>(noSite(l)||weak(l))&&l.phone?'hot':hasSite(l)&&!weak(l)?'cold':'warm';
+const QUICK={'Горячие':l=>heat(l)==='hot','Нет сайта':noSite,'Сайт неизвестен':l=>!hasSite(l)&&!noSite(l),'Есть сайт':hasSite,'Есть телефон':l=>!!l.phone,'Есть соцсети':l=>l.social,'Без сетей':l=>!l.chain,'Не сохранённые':l=>!mine[l.id]};
 const DEF={ru:'Здравствуйте! Меня зовут {имя}, я делаю сайты. Увидел «{название}» ({город}) и подумал, что вам может пригодиться сайт с записью онлайн. Могу бесплатно набросать черновик первого экрана. Интересно? Если нет, просто напишите, больше не побеспокою.',
 ua:'Добрий день! Мене звати {имя}, я роблю сайти. Побачив «{название}» ({город}) і подумав, що вам може стати в пригоді сайт із записом онлайн. Можу безкоштовно накидати чернетку першого екрана. Цікаво? Якщо ні, просто напишіть, більше не турбуватиму.',
+en:'Hello! My name is {имя} and I build websites. I came across "{название}" ({город}) and thought a site with online booking could help you. I can sketch a free draft of the first screen. Interested? If not, just say so and I will not contact you again.',
 rem:'Здравствуйте! Писал вам про сайт для «{название}». Напоминаю один раз: черновик всё ещё могу сделать. Если неактуально, просто напишите.'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('Браузер не даёт сохранить данные')}};
-let mine=load('lf_mine',{}),tpl={...DEF,...load('lf_tpl',{})},picked=new Set(load('lf_niches',['Стоматологии'])),found=[],on=new Set(),limit=30,stTab='Все',ctl;
+let mine=load('lf_mine',{}),tpl={...DEF,...load('lf_tpl',{})},src=load('lf_src','osm'),gkey=load('lf_gkey',''),hidden=new Set(load('lf_hidden',[])),hist=load('lf_hist',[]),live={},picked=new Set(load('lf_niches',['Стоматологии'])),found=[],on=new Set(),limit=30,stTab='Все',ctl;
 let tm;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,1800)}
 const today=()=>new Date().toISOString().slice(0,10);
 const persist=()=>{store('lf_mine',mine);const n=Object.keys(mine).length;$('navMine').textContent=n?`Мои клиенты (${n})`:'Мои клиенты'};
 
 function chips(box,names,isOn,click){box.replaceChildren(...names.map(([k,label])=>{const b=el('button','',label);b.type='button';b.setAttribute('aria-pressed',isOn(k));b.onclick=()=>click(k);return b}))}
-function drawNiches(){chips($('niches'),Object.keys(NICHES).map(k=>[k,k]),k=>picked.has(k),k=>{picked.has(k)?picked.delete(k):picked.add(k);store('lf_niches',[...picked]);drawNiches()})}
-CITIES.concat('Вся Украина').forEach(c=>$('cities').append(new Option(c)));
+function drawNiches(){
+ const q=$('nq').value.trim().toLowerCase(),sel=[...picked].filter(n=>NICHES[n]);
+ $('openN').textContent=!sel.length?'Выбери ниши':sel.length<=2?sel.join(', '):`${sel[0]}, ${sel[1]} и ещё ${sel.length-2}`;
+ $('niches').replaceChildren(...Object.entries(GROUPS).flatMap(([g,items])=>{const names=Object.keys(items).filter(k=>!q||k.toLowerCase().includes(q));if(!names.length)return [];
+  const box=el('div','chips');chips(box,names.map(k=>[k,k]),k=>picked.has(k),k=>{picked.has(k)?picked.delete(k):picked.add(k);store('lf_niches',[...picked]);drawNiches()});return [el('h4','',g),box]}))}
+$('openN').onclick=()=>{$('nq').value='';drawNiches();$('sheet').showModal()};$('ndone').onclick=()=>$('sheet').close();$('nclear').onclick=()=>{picked.clear();store('lf_niches',[]);drawNiches()};$('nq').oninput=drawNiches;
+$('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').close()};
+CC.map(c=>[c,cname(c)]).sort((a,b)=>a[1].localeCompare(b[1],'ru')).forEach(([c,n])=>$('country').append(new Option(n,c)));
+$('country').value=load('lf_cc','UA');
+function drawSrc(){document.querySelectorAll('[data-src]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src===src))}
+document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{src=b.dataset.src;store('lf_src',src);drawSrc()});drawSrc();
 
 function query(box){
  const names=[...picked].filter(n=>NICHES[n]);
  const tags=[...new Set(names.flatMap(n=>NICHES[n]))].map(t=>t.split('='));
- const head=box?`[out:json][timeout:40][bbox:${box}];`:'[out:json][timeout:90];area["ISO3166-1"="UA"]["admin_level"="2"]->.a;';
+ const head=box?`[out:json][timeout:40][bbox:${box}];`:`[out:json][timeout:90];area["ISO3166-1"="${$('country').value}"]["admin_level"="2"]->.a;`;
  return head+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"]${box?'':'(area.a)'};`).join('')});out tags center;`}
 // границы города: отдельный лёгкий сервис OpenStreetMap, ответ запоминаем
 async function bounds(city,signal){
- const cache=load('lf_box',{}),key=city.toLowerCase();if(Object.hasOwn(cache,key))return cache[key];
- const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=ua&featureType=settlement&limit=1&q='+encodeURIComponent(city),{signal});
+ const cache=load('lf_box2',{}),cc=$('country').value.toLowerCase(),key=cc+'|'+city.toLowerCase();if(Object.hasOwn(cache,key))return cache[key];
+ const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes='+cc+'&featureType=settlement&limit=1&q='+encodeURIComponent(city),{signal});
  if(!r.ok)throw new Error('не удалось найти город ('+r.status+')');
  const [hit]=await r.json();if(!hit)throw new Error('такой город не нашёлся, проверь написание');
- const [s,n,w,e]=hit.boundingbox.map(Number);cache[key]=[s,w,n,e].join(',');store('lf_box',cache);return cache[key]}
+ const [s,n,w,e]=hit.boundingbox.map(Number);cache[key]=[s,w,n,e].join(',');store('lf_box2',cache);return cache[key]}
 const pause=(ms,signal)=>new Promise((ok,no)=>{const t=setTimeout(ok,ms);signal.addEventListener('abort',()=>{clearTimeout(t);no(new Error('abort'))},{once:true})});
 
 const get=(t,...k)=>{for(const x of k)if(t[x])return String(t[x]).trim();return ''};
 const web=u=>{if(!u)return '';u=u.split(';')[0].trim();if(!/^[a-z]+:/i.test(u))u='https://'+u;return /^https?:\/\//i.test(u)?u:''};
 function toLead(e,city){
- const t=e.tags||{};let site=web(get(t,'website','contact:website','url'));
+ const t=e.tags||{};let site=web(get(t,'website','contact:website','url','contact:url','website:uk','website:en','website:ru','url:uk','brand:website'));
  let ig=get(t,'contact:instagram'),fb=get(t,'contact:facebook');
  if(/instagram\.com/i.test(site)){ig=ig||site;site=''}else if(/facebook\.com/i.test(site)){fb=fb||site;site=''}
  if(ig&&!/^https?:/i.test(ig))ig='https://instagram.com/'+encodeURIComponent(ig.replace('@',''));
  if(fb&&!/^https?:/i.test(fb))fb='https://facebook.com/'+encodeURIComponent(fb);
  const niche=[...picked].find(n=>NICHES[n]?.some(x=>{const [k,v]=x.split('=');return t[k]===v}))||'';
- return {id:e.type+e.id,name:get(t,'name:uk','name'),niche,city:get(t,'addr:city')||city,address:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', '),
-  phone:get(t,'phone','contact:phone','contact:mobile','mobile').split(';')[0],email:get(t,'email','contact:email').split(';')[0],site,ig:web(ig),fb:web(fb),social:!!(ig||fb),hours:get(t,'opening_hours'),
+ const email=get(t,'email','contact:email').split(';')[0],dom=email.split('@')[1]?.toLowerCase()||'';
+ const guess=!site&&dom&&!/^(gmail|googlemail|ukr|i|meta|mail|bk|inbox|list|yahoo|outlook|hotmail|live|icloud|yandex|ya|bigmir|gmx|proton|protonmail|email|online|rambler|aol|wp|o2|onet)\./.test(dom+'.')?'https://'+dom:'';
+ return {src:'osm',cc:$('country').value,chain:!!get(t,'brand','operator:wikidata','brand:wikidata'),guess,id:e.type+e.id,name:get(t,'name:uk','name'),niche,city:get(t,'addr:city')||city,address:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', '),
+  phone:get(t,'phone','contact:phone','contact:mobile','mobile').split(';')[0],email,site,ig:web(ig),fb:web(fb),social:!!(ig||fb),hours:get(t,'opening_hours'),
   map:`https://www.openstreetmap.org/${e.type}/${e.id}`}}
-const score=l=>(l.site?0:50)+(l.phone?30:0)+(l.social?12:0)+(l.email?8:0)+(l.address?3:0);
+const score=l=>({hot:100,warm:50,cold:0})[heat(l)]+(l.phone?30:0)+(l.social?10:0)+(l.email?5:0)+Math.min(20,(l.reviews||0)/10);
+
+// Google Places: показываем на лету, не сохраняем (так требуют правила Google)
+const month=()=>today().slice(0,7);
+function used(n){const u=load('lf_use',{});const v=(u[month()]||0)+(n||0);if(n)store('lf_use',{[month()]:v});$('usage').textContent=`Запросов к Google в этом месяце из этого браузера: ${v}. Бесплатно у Google 1 000 поисковых запросов в месяц.`;return v}
+const FIELDS='id,displayName,formattedAddress,websiteUri,nationalPhoneNumber,internationalPhoneNumber,rating,userRatingCount,googleMapsUri,businessStatus';
+async function gfetch(url,opt,mask){
+ used(1);const r=await fetch(url,{...opt,headers:{'Content-Type':'application/json','X-Goog-Api-Key':gkey,'X-Goog-FieldMask':mask}});
+ if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error('Google: '+(j.error?.message||r.status).slice(0,160))}return r.json()}
+function fromPlace(p,niche,city,cc){let site=web(p.websiteUri||''),ig='',fb='';if(/instagram\.com/i.test(site)){ig=site;site=''}else if(/facebook\.com/i.test(site)){fb=site;site=''}
+ return live['g'+p.id]={src:'google',id:'g'+p.id,placeId:p.id,cc,niche,city,name:p.displayName?.text||'',address:p.formattedAddress||'',phone:p.internationalPhoneNumber||p.nationalPhoneNumber||'',email:'',site,ig,fb,social:!!(ig||fb),rating:p.rating||0,reviews:p.userRatingCount||0,map:web(p.googleMapsUri||'')}}
+async function google(names,city,cc,signal){
+ const out=new Map();
+ for(const niche of names){let token='';
+  for(let page=0;page<3;page++){say(`Google Maps: ${niche}, страница ${page+1}…`);
+   const j=await gfetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',signal,body:JSON.stringify({textQuery:`${niche} ${city?city+', ':''}${cname(cc)}`,languageCode:cc==='UA'?'uk':'ru',regionCode:cc,pageSize:20,...(token?{pageToken:token}:{})})},FIELDS.split(',').map(f=>'places.'+f).join(',')+',nextPageToken');
+   for(const p of j.places||[])if(p.businessStatus!=='CLOSED_PERMANENTLY')out.set(p.id,fromPlace(p,niche,city,cc));
+   token=j.nextPageToken;if(!token)break}}
+ return [...out.values()]}
 
 async function fetchData(q,signal,say){
  let last='';
@@ -169,86 +232,122 @@ async function fetchData(q,signal,say){
 
 const say=t=>$('status').replaceChildren(el('span','spin'),t);
 function show(list,note){found=list;limit=30;on.clear();$('results').hidden=!found.length;$('status').textContent=note;drawList();if(found.length)$('results').scrollIntoView({behavior:'smooth'})}
+function drawHist(){$('history').replaceChildren(...hist.map(h=>{const b=el('button','',`↻ ${h.city||cname(h.cc)}: ${h.names[0]}${h.names.length>1?' +'+(h.names.length-1):''}`);b.type='button';
+ b.onclick=()=>{picked=new Set(h.names);$('city').value=h.city;$('country').value=h.cc;src=h.src;drawSrc();drawNiches();$('form').requestSubmit()};return b}))}
 $('form').onsubmit=async e=>{e.preventDefault();
- const names=[...picked].filter(n=>NICHES[n]);
+ const names=[...picked].filter(n=>NICHES[n]),cc=$('country').value,city=$('city').value.trim();
  if(!names.length){$('status').textContent='Выбери хотя бы одну нишу.';return}
- let city=$('city').value.trim();if(/^(вся\s+)?(украина|україна)$/i.test(city))city='';
- const key=city.toLowerCase()+'|'+names.sort().join(',');
+ if(src==='google'&&!gkey){$('status').textContent='Для Google Maps вставь ключ на вкладке «Настройки».';return}
+ store('lf_cc',cc);const key=[cc,city.toLowerCase(),...names.sort()].join('|');
  ctl=new AbortController();const c=ctl;const stop=setTimeout(()=>c.abort(),180000);
- $('go').disabled=true;say(city?'Ищу, обычно меньше минуты…':'Ищу по всей стране, это долго. Если не выйдет, выбери город.');
- try{const box=city?await bounds(city,c.signal):'';
-  const list=(await fetchData(query(box),c.signal,say)).map(x=>toLead(x,city)).filter(l=>l.name);
-  store('lf_last',{key,date:today(),list:list.slice(0,1500)});
+ $('go').disabled=true;say(city?'Ищу, обычно меньше минуты…':'Ищу по всей стране, это долго. Если не выйдет, укажи город.');
+ try{let list;
+  if(src==='google')list=await google(names,city,cc,c.signal);
+  else{const box=city?await bounds(city,c.signal):'';list=(await fetchData(query(box),c.signal,say)).map(x=>toLead(x,city)).filter(l=>l.name);store('lf_last',{key,date:today(),list:list.slice(0,1500)})}
+  hist=[{names,cc,city,src},...hist.filter(h=>[h.cc,h.city.toLowerCase(),...h.names].join('|')!==key)].slice(0,6);store('lf_hist',hist);drawHist();
   show(list,list.length?'':'Ничего не нашлось. Добавь ниши или попробуй другой город.')}
- catch(err){const old=load('lf_last',null);
-  const why=c.signal.aborted?'слишком долго':err.message;
-  if(old?.key===key&&old.list.length)show(old.list,`Свежий поиск не прошёл (${why}). Показываю сохранённое от ${old.date}.`);
-  else $('status').textContent=`Не получилось: ${why}. Подожди минуту и нажми ещё раз.`}
+ catch(err){const old=load('lf_last',null),why=c.signal.aborted?'слишком долго':err.message;
+  if(src==='osm'&&old?.key===key&&old.list.length)show(old.list,`Свежий поиск не прошёл (${why}). Показываю сохранённое от ${old.date}.`);
+  else $('status').textContent=`Не получилось: ${why}.`}
  clearTimeout(stop);$('go').disabled=false};
 
 function filtered(){const q=$('q').value.trim().toLowerCase();
- return found.filter(l=>[...on].every(k=>QUICK[k](l))&&(!q||(l.name+' '+l.address).toLowerCase().includes(q)))
+ return found.filter(l=>!hidden.has(l.id)&&[...on].every(k=>QUICK[k](l))&&(!q||(l.name+' '+l.address).toLowerCase().includes(q)))
   .sort((a,b)=>$('sort').value==='name'?a.name.localeCompare(b.name,'uk'):score(b)-score(a)||a.name.localeCompare(b.name,'uk'))}
 function drawList(){const all=filtered();$('count').textContent=`Найдено: ${found.length}`+(all.length!==found.length?`, показано по фильтрам: ${all.length}`:'');
  chips($('quick'),Object.keys(QUICK).map(k=>[k,`${k} ${found.filter(QUICK[k]).length}`]),k=>on.has(k),k=>{on.has(k)?on.delete(k):on.add(k);limit=30;drawList()});
+ $('attr').textContent=found[0]?.src==='google'?'Данные: Google Maps':'';$('saveAll').hidden=!all.some(l=>heat(l)==='hot'&&!mine[l.id]);
  $('list').replaceChildren(...all.slice(0,limit).map(l=>card(l,false)));$('moreBtn').hidden=all.length<=limit}
 $('moreBtn').onclick=()=>{limit+=30;drawList()};$('q').oninput=$('sort').onchange=()=>{limit=30;drawList()};
 
 const link=(t,u,c='a')=>{const a=el('a',c,t);a.href=u;if(u.startsWith('http')){a.target='_blank';a.rel='noopener noreferrer'}return a};
 const fill=(s,l)=>s.replaceAll('{имя}',tpl.me||'{имя}').replaceAll('{название}',l.name).replaceAll('{город}',l.city||'ваш город').replaceAll('{ниша}',(l.niche||'').toLowerCase());
 function copy(t){(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Скопировано'),()=>toast('Не вышло, выдели текст вручную'))}
-function intl(p){let d=p.replace(/\D/g,'');if(d.length===10&&d[0]==='0')d='38'+d;return d.length>=11?d:''}
+function intl(p,cc){let d=p.replace(/\D/g,'');if(p.trim().startsWith('+'))return d;if(d.startsWith('00'))return d.slice(2);return cc==='UA'&&d.length===10&&d[0]==='0'?'38'+d:''}
 const days=d=>Math.floor((Date.parse(today())-Date.parse(d))/864e5);
 
+// в сохранённом клиенте из Google лежат только ID и твои собственные пометки
+const mineData=l=>({status:l.status||'Новый',note:l.note||'',date:l.date||'',verdict:l.verdict||''});
+function keep(l){mine[l.id]=l.src==='google'?{id:l.id,src:'google',placeId:l.placeId,niche:l.niche,city:l.city,cc:l.cc,title:'',...mineData({})}:{...l,...mineData(l)};persist()}
+$('saveAll').onclick=()=>{const list=filtered().filter(l=>heat(l)==='hot'&&!mine[l.id]);list.forEach(keep);toast(`Сохранено: ${list.length}`);drawList()};
+async function audit(l,btn){
+ btn.disabled=true;btn.textContent='Проверяю, до минуты…';
+ try{const u='https://www.googleapis.com/pagespeedonline/v5/runPagespeed?strategy=mobile&category=performance&url='+encodeURIComponent(l.site||l.guess)+(gkey?'&key='+encodeURIComponent(gkey):'');
+  const r=await fetch(u);if(!r.ok)throw new Error(r.status===429?'лимит проверок, добавь ключ в «Настройках»':'сайт не проверился ('+r.status+')');
+  const h=(await r.json()).lighthouseResult,a=h.audits,v=a.viewport?.score??a['viewport-insight']?.score;
+  return {speed:Math.round(h.categories.performance.score*100),mobile:v==null?null:v>=.9}}
+ catch(e){toast(e.message.slice(0,60));btn.disabled=false;btn.textContent='Оценить сайт'}}
+
 function card(l,saved){
- const c=el('article','lead'),top=el('div','top');top.append(el('h3','',l.name));c.append(top);
- const tags=el('div','tags');tags.append(el('span',l.site?'tag ok':'tag hot',l.site?'Есть сайт':'Сайт не указан'));
- if(l.niche)tags.append(el('span','tag',l.niche));
- if(saved&&l.status==='Написал'&&l.date&&days(l.date)>=3)tags.append(el('span','tag hot','Пора напомнить'));
+ const rec=saved?l:mine[l.id];
+ const d=saved&&l.src==='google'?{...(live[l.id]||{}),...l}:{...l,verdict:rec?.verdict||l.verdict,audit:l.audit||rec?.audit};
+ const loaded=!(saved&&l.src==='google'&&!live[l.id]);
+ const c=el('article','lead');c.append(el('h3','',d.title||d.name||`Клиент из Google Maps (${l.niche||''}, ${l.city||cname(l.cc||'UA')})`));
+ const redraw=()=>c.replaceWith(card(l,saved));
+ const tags=el('div','tags'),tag=(t,k)=>tags.append(el('span','tag '+(k||''),t));
+ if(loaded){const h=heat(d);tag(h==='hot'?'Горячий':h==='warm'?'Тёплый':'Холодный',h);
+  tag(noSite(d)?'Нет сайта':hasSite(d)?'Есть сайт':d.guess?'Возможно есть сайт':'Сайт неизвестен',noSite(d)?'hot':hasSite(d)?'ok':'')}
+ if(d.niche)tag(d.niche);if(d.chain)tag('Сеть');
+ if(d.audit){tag(`Скорость на телефоне ${d.audit.speed}/100`,d.audit.speed<50?'hot':'ok');if(d.audit.mobile===false)tag('Не под телефон','hot')}
+ if(saved&&l.status==='Написал'&&l.date&&days(l.date)>=3)tag('Пора напомнить','hot');
  c.append(tags);
- const info=el('div','info');const line=[l.city,l.address].filter(Boolean).join(', ');if(line)info.append(el('div','',line));
- if(l.phone)info.append(el('b','',l.phone));if(l.email)info.append(el('div','',l.email));if(l.hours)info.append(el('div','',l.hours));c.append(info);
  const r=el('div','row');
- if(l.phone){r.append(link('Позвонить','tel:'+l.phone.replace(/[^\d+]/g,'')));const n=intl(l.phone);if(n)r.append(link('Viber',`viber://chat?number=%2B${n}`),link('Telegram',`https://t.me/+${n}`))}
- if(l.ig)r.append(link('Instagram',l.ig));if(l.fb)r.append(link('Facebook',l.fb));
- if(l.site)r.append(link('Сайт',l.site));
- r.append(link(l.site?'Google':'Проверить в Google','https://www.google.com/search?q='+encodeURIComponent(l.name+' '+(l.city||''))));
- if(l.map)r.append(link('Карта',l.map));
- if(!saved){const b=el('button','primary',mine[l.id]?'Сохранён ✓':'Сохранить');b.disabled=!!mine[l.id];b.onclick=()=>{mine[l.id]={...l,status:'Новый',note:'',date:''};persist();b.textContent='Сохранён ✓';b.disabled=true;toast('Добавлен в «Мои клиенты»')};r.append(b);c.append(r);return c}
+ if(loaded){const info=el('div','info');const line=[d.city,d.address].filter(Boolean).join(', ');if(line)info.append(el('div','',line));
+  if(d.phone)info.append(el('b','',d.phone));if(d.rating)info.append(el('div','',`Рейтинг ${d.rating} (${d.reviews} отзывов)`));if(d.email)info.append(el('div','',d.email));if(d.hours)info.append(el('div','',d.hours));
+  if(d.src==='google')info.append(el('div','','Google Maps'));c.append(info);
+  if(d.phone){r.append(link('Позвонить','tel:'+d.phone.replace(/[^\d+]/g,'')));const n=intl(d.phone,d.cc||'UA');if(n)r.append(link('Viber',`viber://chat?number=%2B${n}`),link('Telegram',`https://t.me/+${n}`),link('WhatsApp',`https://wa.me/${n}`))}
+  if(d.email)r.append(link('Email','mailto:'+encodeURIComponent(d.email).replace('%40','@')));
+  if(d.ig)r.append(link('Instagram',d.ig));if(d.fb)r.append(link('Facebook',d.fb));
+  if(d.site)r.append(link('Сайт',d.site));else if(d.guess)r.append(link('Домен из почты',d.guess));
+  r.append(link('Искать в Google','https://www.google.com/search?q='+encodeURIComponent(d.name+' '+(d.city||''))));
+  if(d.map)r.append(link('Карта',d.map));}
+ else{const b=el('button','primary','Загрузить данные');b.onclick=async()=>{if(!gkey){toast('Нужен ключ Google');return}b.disabled=true;
+   try{fromPlace(await gfetch('https://places.googleapis.com/v1/places/'+encodeURIComponent(l.placeId),{},FIELDS),l.niche,l.city,l.cc);redraw()}catch(e){toast(e.message.slice(0,60));b.disabled=false}};r.append(b)}
+ if(!saved){const b=el('button','primary',rec?'Сохранён ✓':'Сохранить');b.disabled=!!rec;b.onclick=()=>{keep(d);toast('Добавлен в «Мои клиенты»');redraw()};r.append(b)}
  c.append(r);
+ const a2=el('div','actions2'),btn=(t,f)=>{const b=el('button','',t);b.onclick=()=>f(b);a2.append(b)};
+ if(loaded){if(d.site||d.guess)btn('Оценить сайт',async b=>{const res=await audit(d,b);if(res){l.audit=res;if(mine[l.id]){mine[l.id].audit=res;persist()}redraw()}});
+  const verdict=v=>{l.verdict=d.verdict===v?'':v;if(mine[l.id]){mine[l.id].verdict=l.verdict;persist()}else if(l.verdict){keep({...d,verdict:l.verdict})}redraw()};
+  btn(d.verdict==='no'?'✓ Проверил: сайта нет':'Отметить: сайта нет',()=>verdict('no'));btn(d.verdict==='yes'?'✓ Проверил: сайт есть':'Отметить: сайт есть',()=>verdict('yes'))}
+ if(!saved)btn('Скрыть',()=>{hidden.add(l.id);store('lf_hidden',[...hidden]);c.remove();toast('Больше не покажу')});
+ c.append(a2);
+ if(!saved)return c;
  const m=el('div','more'),lab=(t,x)=>{const a=el('label','',t);a.append(x);return a};
+ if(l.src==='google'){const ti=el('input');ti.value=l.title||'';ti.placeholder='Как назвать у себя';ti.onchange=()=>{l.title=ti.value;persist();redraw()};m.append(lab('Своё название',ti))}
  const st=el('select');STAT.forEach(s=>st.append(new Option(s,s,false,s===l.status)));
  st.onchange=()=>{l.status=st.value;if(st.value==='Написал')l.date=today();persist();drawMine()};
  const note=el('textarea');note.value=l.note||'';note.style.minHeight='60px';note.placeholder='Что ответили, когда перезвонить…';note.oninput=()=>{l.note=note.value;persist()};
  m.append(lab(l.date?`Статус (написал ${l.date.split('-').reverse().join('.')})`:'Статус',st),lab('Заметка',note));
  const t=el('textarea');t.hidden=true;t.setAttribute('aria-label','Сообщение');
- const br=el('div','row');[['Сообщение','ru'],['Українською','ua'],['Напоминание','rem']].forEach(([n,k])=>{const b=el('button','',n);b.onclick=()=>{t.hidden=false;t.value=fill(tpl[k],l);cp.hidden=false};br.append(b)});
  const cp=el('button','primary','Копировать');cp.hidden=true;cp.onclick=()=>copy(t.value);
+ const br=el('div','row');[['Русский','ru'],['Українська','ua'],['English','en'],['Напоминание','rem']].forEach(([n,k])=>{const b=el('button','',n);b.onclick=()=>{t.hidden=false;cp.hidden=false;t.value=fill(tpl[k],{...d,name:d.name||d.title||''})};br.append(b)});
  const del=el('button','','Удалить');del.onclick=()=>{if(del.textContent==='Удалить'){del.textContent='Точно удалить?';return}delete mine[l.id];persist();drawMine()};
- br.append(cp,del);m.append(br,t);c.append(m);return c}
+ br.append(cp,del);m.append(el('span','mut','Сообщение'),br,t);c.append(m);return c}
 
 function drawMine(){const all=Object.values(mine);
  $('stats').replaceChildren(...[['Всего',all.length],['Написал',all.filter(l=>['Написал','Ответил','Сделка','Отказ'].includes(l.status)).length],['Ответили',all.filter(l=>['Ответил','Сделка'].includes(l.status)).length],['Сделки',all.filter(l=>l.status==='Сделка').length]].map(([n,v])=>{const d=el('div','',n);d.prepend(el('b','',v));return d}));
  chips($('stTabs'),['Все',...STAT].map(s=>[s,`${s} ${s==='Все'?all.length:all.filter(l=>l.status===s).length}`]),s=>s===stTab,s=>{stTab=s;drawMine()});
  const list=all.filter(l=>stTab==='Все'||l.status===stTab);
  $('mine').replaceChildren(...(list.length?list.map(l=>card(l,true)):[el('p','box mut',all.length?'В этом статусе пока никого.':'Пока пусто. Найди клиентов на вкладке «Поиск» и нажми «Сохранить».')]))}
-$('manual').onsubmit=e=>{e.preventDefault();const name=$('mn').value.trim();if(!name)return;const id='m'+Date.now();mine[id]={id,name,phone:$('mp').value.trim(),city:'',status:'Новый',note:'',date:''};persist();e.target.reset();stTab='Все';drawMine()};
+$('manual').onsubmit=e=>{e.preventDefault();const name=$('mn').value.trim();if(!name)return;const id='m'+Date.now();mine[id]={src:'manual',cc:$('country').value,id,name,phone:$('mp').value.trim(),city:'',status:'Новый',note:'',date:''};persist();e.target.reset();stTab='Все';drawMine()};
 
 function download(name,text,type){const a=el('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
 $('csv').onclick=()=>{const cell=v=>{let s=String(v??'');if(/^[=+\-@\t]/.test(s))s=' '+s;return '"'+s.replace(/"/g,'""')+'"'};
- const rows=[['Название','Ниша','Город','Адрес','Телефон','Email','Сайт','Статус','Дата','Заметка'],...Object.values(mine).map(l=>[l.name,l.niche,l.city,l.address,l.phone,l.email,l.site,l.status,l.date,l.note])];
+ const rows=[['Название','Ниша','Город','Адрес','Телефон','Email','Сайт','Статус','Дата','Заметка'],...Object.values(mine).map(l=>[l.name||l.title||('Google ID '+l.placeId),l.niche,l.city,l.address,l.phone,l.email,l.site,l.status,l.date,l.note])];
  download('clients.csv','\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n'),'text/csv')};
 $('backup').onclick=()=>download('clients-backup.json',JSON.stringify({mine,tpl}),'application/json');
 $('restore').onclick=()=>$('file').click();
 $('file').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text());let n=0;
-  for(const [id,l] of Object.entries(j.mine||{})){if(!l||typeof l.name!=='string'||id==='__proto__')continue;const o={id,status:STAT.includes(l.status)?l.status:'Новый'};
-   for(const k of ['name','niche','city','address','phone','email','hours','note','date'])o[k]=typeof l[k]==='string'?l[k]:'';
-   for(const k of ['site','ig','fb','map'])o[k]=web(typeof l[k]==='string'?l[k]:'');mine[id]=o;n++}
+  for(const [id,l] of Object.entries(j.mine||{})){if(!l||typeof l.name!=='string'||id==='__proto__')continue;const o={id,status:STAT.includes(l.status)?l.status:'Новый',src:['osm','google','manual'].includes(l.src)?l.src:'osm'};
+   for(const k of ['name','title','placeId','niche','city','cc','address','phone','email','hours','note','date','verdict'])o[k]=typeof l[k]==='string'?l[k]:'';
+   for(const k of ['site','guess','ig','fb','map'])o[k]=web(typeof l[k]==='string'?l[k]:'');
+   if(l.audit&&Number.isFinite(l.audit.speed))o.audit={speed:l.audit.speed,mobile:typeof l.audit.mobile==='boolean'?l.audit.mobile:null};mine[id]=o;n++}
   persist();drawMine();toast(`Загружено: ${n}`)}catch{toast('Этот файл не подходит')}e.target.value=''};
 
-for(const k of ['me','ru','ua','rem']){const t=$('t-'+k);t.value=tpl[k]||'';t.oninput=()=>{tpl[k]=t.value;store('lf_tpl',tpl)}}
+$('gkey').value=gkey;$('gkey').oninput=()=>{gkey=$('gkey').value.trim();store('lf_gkey',gkey)};used();
+for(const k of ['me','ru','ua','en','rem']){const t=$('t-'+k);t.value=tpl[k]||'';t.oninput=()=>{tpl[k]=t.value;store('lf_tpl',tpl)}}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('nav button').forEach(x=>x.setAttribute('aria-pressed',x===b));for(const p of ['search','mine','msg'])$('p-'+p).hidden=p!==b.dataset.p;if(b.dataset.p==='mine')drawMine();if(b.dataset.p==='search'&&found.length)drawList();scrollTo(0,0)});
-drawNiches();persist();
+drawNiches();drawHist();persist();
 </script>
 </body>
 </html>
