@@ -127,12 +127,19 @@ function chips(box,names,isOn,click){box.replaceChildren(...names.map(([k,label]
 function drawNiches(){chips($('niches'),Object.keys(NICHES).map(k=>[k,k]),k=>picked.has(k),k=>{picked.has(k)?picked.delete(k):picked.add(k);store('lf_niches',[...picked]);drawNiches()})}
 CITIES.concat('Вся Украина').forEach(c=>$('cities').append(new Option(c)));
 
-function query(city){
- const esc=s=>s.replace(/["\\]/g,''),names=[...picked].filter(n=>NICHES[n]);
+function query(box){
+ const names=[...picked].filter(n=>NICHES[n]);
  const tags=[...new Set(names.flatMap(n=>NICHES[n]))].map(t=>t.split('='));
- let q='[out:json][timeout:90];area["ISO3166-1"="UA"]["admin_level"="2"]->.a;';
- if(city){const c=esc(city);q+=`(${['name','name:uk','name:ru'].map(k=>`rel(area.a)["boundary"="administrative"]["${k}"="${c}"];`).join('')});map_to_area->.a;`}
- return q+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"](area.a);`).join('')});out tags center;`}
+ const head=box?`[out:json][timeout:40][bbox:${box}];`:'[out:json][timeout:90];area["ISO3166-1"="UA"]["admin_level"="2"]->.a;';
+ return head+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"]${box?'':'(area.a)'};`).join('')});out tags center;`}
+// границы города: отдельный лёгкий сервис OpenStreetMap, ответ запоминаем
+async function bounds(city,signal){
+ const cache=load('lf_box',{}),key=city.toLowerCase();if(Object.hasOwn(cache,key))return cache[key];
+ const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=ua&featureType=settlement&limit=1&q='+encodeURIComponent(city),{signal});
+ if(!r.ok)throw new Error('не удалось найти город ('+r.status+')');
+ const [hit]=await r.json();if(!hit)throw new Error('такой город не нашёлся, проверь написание');
+ const [s,n,w,e]=hit.boundingbox.map(Number);cache[key]=[s,w,n,e].join(',');store('lf_box',cache);return cache[key]}
+const pause=(ms,signal)=>new Promise((ok,no)=>{const t=setTimeout(ok,ms);signal.addEventListener('abort',()=>{clearTimeout(t);no(new Error('abort'))},{once:true})});
 
 const get=(t,...k)=>{for(const x of k)if(t[x])return String(t[x]).trim();return ''};
 const web=u=>{if(!u)return '';u=u.split(';')[0].trim();if(!/^[a-z]+:/i.test(u))u='https://'+u;return /^https?:\/\//i.test(u)?u:''};
@@ -148,24 +155,35 @@ function toLead(e,city){
   map:`https://www.openstreetmap.org/${e.type}/${e.id}`}}
 const score=l=>(l.site?0:50)+(l.phone?30:0)+(l.social?12:0)+(l.email?8:0)+(l.address?3:0);
 
-async function fetchData(q,signal){
+async function fetchData(q,signal,say){
  let last='';
- for(const url of APIS){
-  try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({data:q}),signal});
-   if(!r.ok){last='сервер занят ('+r.status+')';continue}
-   const j=await r.json();if(j.remark){last='запрос слишком большой для сервера';continue}
-   return j.elements}
-  catch(e){if(signal.aborted)throw e;last='нет ответа от сервера'}}
+ for(let round=0;round<3;round++){
+  if(round){say(`Сервер занят, пробую ещё раз (${round+1} из 3)…`);await pause(round*8000,signal)}
+  for(const url of APIS){
+   try{const r=await fetch(url,{method:'POST',body:new URLSearchParams({data:q}),signal:AbortSignal.any([signal,AbortSignal.timeout(50000)])});
+    if(!r.ok){last='сервер занят ('+r.status+')';continue}
+    const j=await r.json();if(j.remark){last='сервер не справился с запросом';continue}
+    return j.elements}
+   catch(e){if(signal.aborted)throw e;last='нет ответа от сервера'}}}
  throw new Error(last)}
 
+const say=t=>$('status').replaceChildren(el('span','spin'),t);
+function show(list,note){found=list;limit=30;on.clear();$('results').hidden=!found.length;$('status').textContent=note;drawList();if(found.length)$('results').scrollIntoView({behavior:'smooth'})}
 $('form').onsubmit=async e=>{e.preventDefault();
- if(![...picked].some(n=>NICHES[n])){$('status').textContent='Выбери хотя бы одну нишу.';return}
+ const names=[...picked].filter(n=>NICHES[n]);
+ if(!names.length){$('status').textContent='Выбери хотя бы одну нишу.';return}
  let city=$('city').value.trim();if(/^(вся\s+)?(украина|україна)$/i.test(city))city='';
- ctl?.abort();ctl=new AbortController();const c=ctl;const stop=setTimeout(()=>c.abort(),100000);
- $('go').disabled=true;$('status').replaceChildren(el('span','spin'),city?'Ищу, обычно меньше минуты…':'Ищу по всей стране, это долго. Если не выйдет, выбери город.');
- try{found=(await fetchData(query(city),c.signal)).map(x=>toLead(x,city)).filter(l=>l.name);limit=30;on.clear();$('results').hidden=!found.length;
-  $('status').textContent=found.length?'':'Ничего не нашлось. Проверь написание города или добавь ниши.';drawList();if(found.length)$('results').scrollIntoView({behavior:'smooth'})}
- catch(err){$('status').textContent=`Не получилось: ${c.signal.aborted?'слишком долго':err.message}. Подожди минуту и нажми ещё раз.`}
+ const key=city.toLowerCase()+'|'+names.sort().join(',');
+ ctl=new AbortController();const c=ctl;const stop=setTimeout(()=>c.abort(),180000);
+ $('go').disabled=true;say(city?'Ищу, обычно меньше минуты…':'Ищу по всей стране, это долго. Если не выйдет, выбери город.');
+ try{const box=city?await bounds(city,c.signal):'';
+  const list=(await fetchData(query(box),c.signal,say)).map(x=>toLead(x,city)).filter(l=>l.name);
+  store('lf_last',{key,date:today(),list:list.slice(0,1500)});
+  show(list,list.length?'':'Ничего не нашлось. Добавь ниши или попробуй другой город.')}
+ catch(err){const old=load('lf_last',null);
+  const why=c.signal.aborted?'слишком долго':err.message;
+  if(old?.key===key&&old.list.length)show(old.list,`Свежий поиск не прошёл (${why}). Показываю сохранённое от ${old.date}.`);
+  else $('status').textContent=`Не получилось: ${why}. Подожди минуту и нажми ещё раз.`}
  clearTimeout(stop);$('go').disabled=false};
 
 function filtered(){const q=$('q').value.trim().toLowerCase();
