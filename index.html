@@ -73,6 +73,7 @@ dialog::backdrop{background:#0009}
 .actions2{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .actions2 button{min-height:34px;padding:6px 10px;font-size:13px}
 details.extra{margin-top:10px}details.extra summary{cursor:pointer;color:var(--mut);font-size:14px;padding:6px 0}
+.seg.three{grid-template-columns:1fr 1fr 1fr}#modeHint{margin:0;font-size:13px}#moz{font-size:13px;color:var(--acc)}
 </style>
 </head>
 <body>
@@ -83,6 +84,9 @@ details.extra{margin-top:10px}details.extra summary{cursor:pointer;color:var(--m
 <div class="field"><span>Что ищем</span><button type="button" class="picker" id="openN"></button></div>
 <div class="field"><span>Страна</span><select id="country" aria-label="Страна"></select></div>
 <div class="field"><span>Город</span><input id="city" placeholder="Например Львов. Пусто = вся страна" aria-label="Город"></div>
+<div class="field"><span>Тип поиска</span><div class="seg three"><button type="button" data-mode="all">Все<small>все компании</small></button><button type="button" data-mode="bad">Плохой сайт<small>есть что улучшить</small></button><button type="button" data-mode="new">Новые<small>недавно появились</small></button></div><p class="mut" id="modeHint"></p>
+<select id="period" aria-label="За какой период"><option value="3">За 3 месяца</option><option value="6" selected>За 6 месяцев</option><option value="12">За год</option></select>
+<a id="moz" href="https://moz.gov.ua/uk/decrees" target="_blank" rel="noopener noreferrer">Приказы МОЗ о новых медицинских лицензиях (ищи «ліцензування медичної практики»)</a></div>
 <div class="field"><span>Откуда брать</span><div class="seg"><button type="button" data-src="osm">OpenStreetMap<small>бесплатно, сайты часто неизвестны</small></button><button type="button" data-src="google">Google Maps<small>сайты и рейтинг, нужен ключ</small></button></div></div>
 <button class="primary big" id="go">Найти клиентов</button>
 <div id="status" role="status" class="mut"></div>
@@ -90,6 +94,7 @@ details.extra{margin-top:10px}details.extra summary{cursor:pointer;color:var(--m
 </form>
 <dialog id="sheet" aria-label="Выбор ниш"><div class="shead"><b>Выбери ниши</b><input id="nq" type="search" placeholder="Поиск ниши" aria-label="Поиск ниши"></div><div class="sbody" id="niches"></div><div class="sfoot"><button type="button" id="nclear">Очистить</button><button type="button" class="primary" id="ndone">Готово</button></div></dialog>
 <div id="results" hidden>
+<button type="button" class="big" id="moreAudit" hidden></button>
 <h2 id="count"></h2>
 <div class="chips quickrow" id="quick"></div><p class="mut" id="attr"></p>
 <div class="filters"><input id="q" type="search" placeholder="Поиск по названию или улице" aria-label="Поиск в результатах">
@@ -110,7 +115,7 @@ details.extra{margin-top:10px}details.extra summary{cursor:pointer;color:var(--m
 
 <section id="p-msg" hidden>
 <div class="box"><h2 style="margin-top:0">Ключ Google</h2>
-<p class="mut">Нужен для поиска по Google Maps. Хранится только в этом браузере.</p>
+<p class="mut">Нужен для поиска по Google Maps и проверки сайтов. Только для проверки сайтов (PageSpeed) карту привязывать не нужно. Хранится только в этом браузере.</p>
 <label style="margin-top:10px">API-ключ<input id="gkey" type="password" autocomplete="off" placeholder="AIza…"></label>
 <p class="mut" id="usage" style="margin-top:8px"></p>
 <details class="extra"><summary>Как получить ключ</summary><ol class="mut" style="padding-left:20px"><li>Открой console.cloud.google.com и создай проект.</li><li>Подключи платёжный аккаунт (нужна карта).</li><li>Включи «Places API (New)» и «PageSpeed Insights API».</li><li>Создай API key и ограничь его: сайт gotovotop1.github.io/* и только эти два API.</li><li>Поставь в квотах дневной лимит, чтобы не списали деньги.</li></ol></details></div>
@@ -143,7 +148,7 @@ const APIS=['https://overpass-api.de/api/interpreter','https://overpass.private.
 const STAT=['Новый','Написал','Ответил','Сделка','Отказ'];
 const hasSite=l=>l.verdict==='yes'||(!l.verdict&&!!l.site);
 const noSite=l=>l.verdict==='no'||(!l.verdict&&!l.site&&l.src==='google');
-const weak=l=>l.audit&&(l.audit.mobile===false||l.audit.speed<50);
+const weak=l=>l.audit&&(l.audit.dead||l.audit.https===false||l.audit.mobile===false||l.audit.speed<50);
 const heat=l=>(noSite(l)||weak(l))&&l.phone?'hot':hasSite(l)&&!weak(l)?'cold':'warm';
 const QUICK={'Горячие':l=>heat(l)==='hot','Нет сайта':noSite,'Сайт неизвестен':l=>!hasSite(l)&&!noSite(l),'Есть сайт':hasSite,'Есть телефон':l=>!!l.phone,'Есть соцсети':l=>l.social,'Без сетей':l=>!l.chain,'Не сохранённые':l=>!mine[l.id]};
 const DEF={ru:'Здравствуйте! Меня зовут {имя}, я делаю сайты. Увидел «{название}» ({город}) и подумал, что вам может пригодиться сайт с записью онлайн. Могу бесплатно набросать черновик первого экрана. Интересно? Если нет, просто напишите, больше не побеспокою.',
@@ -152,7 +157,7 @@ en:'Hello! My name is {имя} and I build websites. I came across "{назва�
 rem:'Здравствуйте! Писал вам про сайт для «{название}». Напоминаю один раз: черновик всё ещё могу сделать. Если неактуально, просто напишите.'};
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}};
 const store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{toast('Браузер не даёт сохранить данные')}};
-let mine=load('lf_mine',{}),tpl={...DEF,...load('lf_tpl',{})},src=load('lf_src','osm'),gkey=load('lf_gkey',''),hidden=new Set(load('lf_hidden',[])),hist=load('lf_hist',[]),live={},picked=new Set(load('lf_niches',['Стоматологии'])),found=[],on=new Set(),limit=30,stTab='Все',ctl;
+let mine=load('lf_mine',{}),tpl={...DEF,...load('lf_tpl',{})},src=load('lf_src','osm'),mode=load('lf_mode','all'),queue=[],checked=0,auditing=false,run=0,gkey=load('lf_gkey',''),hidden=new Set(load('lf_hidden',[])),hist=load('lf_hist',[]),live={},picked=new Set(load('lf_niches',['Стоматологии'])),found=[],on=new Set(),limit=30,stTab='Все',ctl;
 let tm;function toast(t){$('toast').textContent=t;$('toast').hidden=false;clearTimeout(tm);tm=setTimeout(()=>$('toast').hidden=true,1800)}
 const today=()=>new Date().toISOString().slice(0,10);
 const persist=()=>{store('lf_mine',mine);const n=Object.keys(mine).length;$('navMine').textContent=n?`Мои клиенты (${n})`:'Мои клиенты'};
@@ -168,16 +173,25 @@ $('sheet').onclick=e=>{if(e.target===$('sheet'))$('sheet').close()};
 CC.map(c=>[c,cname(c)]).sort((a,b)=>a[1].localeCompare(b[1],'ru')).forEach(([c,n])=>$('country').append(new Option(n,c)));
 $('country').value=load('lf_cc','UA');
 function drawSrc(){document.querySelectorAll('[data-src]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.src===src))}
-document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{src=b.dataset.src;store('lf_src',src);drawSrc()});drawSrc();
+document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{src=b.dataset.src;store('lf_src',src);drawSrc();drawMode()});drawSrc();
+const HINT={all:'',bad:'Найду компании с сайтом и проверю сайты на телефоне: медленные, неудобные, без HTTPS или не открываются. Лучше с Google: там сайтов больше. Для проверки нужен ключ (PageSpeed, карта не нужна).',new:''};
+function drawMode(){document.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.mode===mode));
+ $('modeHint').textContent=mode!=='new'?HINT[mode]:src==='google'?'Те, кто скоро открывается, и те, у кого меньше 10 отзывов (возможно, новые).':'То, что недавно добавили на карту. Это не всегда новое открытие, проверяй.';
+ $('modeHint').hidden=!$('modeHint').textContent;$('period').hidden=!(mode==='new'&&src==='osm');
+ $('moz').hidden=!(mode==='new'&&$('country').value==='UA'&&[...picked].some(n=>n in GROUPS['Медицина']))}
+document.querySelectorAll('[data-mode]').forEach(b=>b.onclick=()=>{mode=b.dataset.mode;store('lf_mode',mode);drawMode()});
+$('country').onchange=drawMode;$('ndone').addEventListener('click',drawMode);$('sheet').addEventListener('close',drawMode);drawMode();
 
+const since=()=>{const d=new Date();d.setMonth(d.getMonth()-+$('period').value);return d.toISOString().slice(0,10)+'T00:00:00Z'};
 function query(box){
+ const fresh=mode==='new'?`(newer:"${since()}")`:'',out=mode==='new'?'out meta center;':'out tags center;';
  const around=box==='around',q=$('city').value.trim().replace(/["\\]/g,'');
  const names=[...picked].filter(n=>NICHES[n]);
  const tags=[...new Set(names.flatMap(n=>NICHES[n]))].map(t=>t.split('='));
  const head=box?`[out:json][timeout:40][bbox:${box}];`:`[out:json][timeout:90];area["ISO3166-1"="${$('country').value}"]["admin_level"="2"]->.a;`;
  // запасной путь: город ищем прямо в Overpass и берём всё в 10 км от центра
- if(around)return `[out:json][timeout:60];area["ISO3166-1"="${$('country').value}"]["admin_level"="2"]->.a;(${['name','name:ru','name:uk','name:en'].map(n=>`node(area.a)["place"~"^(city|town|village)$"]["${n}"="${q}"];`).join('')})->.p;(${tags.map(([k,v])=>`nwr(around.p:10000)["${k}"="${v}"]["name"];`).join('')});out tags center;`;
- return head+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"]${box?'':'(area.a)'};`).join('')});out tags center;`}
+ if(around)return `[out:json][timeout:60];area["ISO3166-1"="${$('country').value}"]["admin_level"="2"]->.a;(${['name','name:ru','name:uk','name:en'].map(n=>`node(area.a)["place"~"^(city|town|village)$"]["${n}"="${q}"];`).join('')})->.p;(${tags.map(([k,v])=>`nwr(around.p:10000)["${k}"="${v}"]["name"]${fresh};`).join('')});${out}`;
+ return head+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"]${box?'':'(area.a)'}${fresh};`).join('')});${out}`}
 // границы города: отдельный лёгкий сервис OpenStreetMap, ответ запоминаем
 async function bounds(city,signal){
  const cache=load('lf_box2',{}),cc=$('country').value.toLowerCase(),key=cc+'|'+city.toLowerCase();if(Object.hasOwn(cache,key))return cache[key];
@@ -200,7 +214,7 @@ function toLead(e,city){
  const niche=[...picked].find(n=>NICHES[n]?.some(x=>{const [k,v]=x.split('=');return t[k]===v}))||'';
  const email=get(t,'email','contact:email').split(';')[0],dom=email.split('@')[1]?.toLowerCase()||'';
  const guess=!site&&dom&&!/^(gmail|googlemail|ukr|i|meta|mail|bk|inbox|list|yahoo|outlook|hotmail|live|icloud|yandex|ya|bigmir|gmx|proton|protonmail|email|online|rambler|aol|wp|o2|onet)\./.test(dom+'.')?'https://'+dom:'';
- return {src:'osm',cc:$('country').value,chain:!!get(t,'brand','operator:wikidata','brand:wikidata'),guess,id:e.type+e.id,name:get(t,'name:uk','name'),niche,city:get(t,'addr:city')||city,address:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', '),
+ return {added:e.version===1?String(e.timestamp||'').slice(0,10):'',opening:get(t,'opening_date','start_date'),src:'osm',cc:$('country').value,chain:!!get(t,'brand','operator:wikidata','brand:wikidata'),guess,id:e.type+e.id,name:get(t,'name:uk','name'),niche,city:get(t,'addr:city')||city,address:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(', '),
   phone:get(t,'phone','contact:phone','contact:mobile','mobile').split(';')[0],email,site,ig:web(ig),fb:web(fb),social:!!(ig||fb),hours:get(t,'opening_hours'),
   map:`https://www.openstreetmap.org/${e.type}/${e.id}`}}
 const score=l=>({hot:100,warm:50,cold:0})[heat(l)]+(l.phone?30:0)+(l.social?10:0)+(l.email?5:0)+Math.min(20,(l.reviews||0)/10);
@@ -208,17 +222,17 @@ const score=l=>({hot:100,warm:50,cold:0})[heat(l)]+(l.phone?30:0)+(l.social?10:0
 // Google Places: показываем на лету, не сохраняем (так требуют правила Google)
 const month=()=>today().slice(0,7);
 function used(n){const u=load('lf_use',{});const v=(u[month()]||0)+(n||0);if(n)store('lf_use',{[month()]:v});$('usage').textContent=`Запросов к Google в этом месяце из этого браузера: ${v}. Бесплатно у Google 1 000 поисковых запросов в месяц.`;return v}
-const FIELDS='id,displayName,formattedAddress,websiteUri,nationalPhoneNumber,internationalPhoneNumber,rating,userRatingCount,googleMapsUri,businessStatus';
+const FIELDS='id,displayName,formattedAddress,websiteUri,nationalPhoneNumber,internationalPhoneNumber,rating,userRatingCount,googleMapsUri,businessStatus,openingDate';
 async function gfetch(url,opt,mask){
  used(1);const r=await fetch(url,{...opt,headers:{'Content-Type':'application/json','X-Goog-Api-Key':gkey,'X-Goog-FieldMask':mask}});
  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error('Google: '+(j.error?.message||r.status).slice(0,160))}return r.json()}
 function fromPlace(p,niche,city,cc){let site=web(p.websiteUri||''),ig='',fb='';if(/instagram\.com/i.test(site)){ig=site;site=''}else if(/facebook\.com/i.test(site)){fb=site;site=''}
- return live['g'+p.id]={src:'google',id:'g'+p.id,placeId:p.id,cc,niche,city,name:p.displayName?.text||'',address:p.formattedAddress||'',phone:p.internationalPhoneNumber||p.nationalPhoneNumber||'',email:'',site,ig,fb,social:!!(ig||fb),rating:p.rating||0,reviews:p.userRatingCount||0,map:web(p.googleMapsUri||'')}}
+ const o=p.openingDate||{};return live['g'+p.id]={soon:p.businessStatus==='FUTURE_OPENING',opening:o.year?[o.day,o.month,o.year].filter(Boolean).join('.'):'',src:'google',id:'g'+p.id,placeId:p.id,cc,niche,city,name:p.displayName?.text||'',address:p.formattedAddress||'',phone:p.internationalPhoneNumber||p.nationalPhoneNumber||'',email:'',site,ig,fb,social:!!(ig||fb),rating:p.rating||0,reviews:p.userRatingCount||0,map:web(p.googleMapsUri||'')}}
 async function google(names,city,cc,signal){
  const out=new Map();
  for(const niche of names){let token='';
   for(let page=0;page<3;page++){say(`Google Maps: ${niche}, страница ${page+1}…`);
-   const j=await gfetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',signal,body:JSON.stringify({textQuery:`${niche} ${city?city+', ':''}${cname(cc)}`,languageCode:cc==='UA'?'uk':'ru',regionCode:cc,pageSize:20,...(token?{pageToken:token}:{})})},FIELDS.split(',').map(f=>'places.'+f).join(',')+',nextPageToken');
+   const j=await gfetch('https://places.googleapis.com/v1/places:searchText',{method:'POST',signal,body:JSON.stringify({textQuery:`${niche} ${city?city+', ':''}${cname(cc)}`,languageCode:cc==='UA'?'uk':'ru',regionCode:cc,pageSize:20,...(mode==='new'?{includeFutureOpeningBusinesses:true}:{}),...(token?{pageToken:token}:{})})},FIELDS.split(',').map(f=>'places.'+f).join(',')+',nextPageToken');
    for(const p of j.places||[])if(p.businessStatus!=='CLOSED_PERMANENTLY')out.set(p.id,fromPlace(p,niche,city,cc));
    token=j.nextPageToken;if(!token)break}}
  return [...out.values()]}
@@ -237,20 +251,23 @@ async function fetchData(q,signal,say){
 
 const say=t=>$('status').replaceChildren(el('span','spin'),t);
 function show(list,note){found=list;limit=30;on.clear();$('results').hidden=!found.length;$('status').textContent=note;drawList();if(found.length)$('results').scrollIntoView({behavior:'smooth'})}
-function drawHist(){$('history').replaceChildren(...hist.map(h=>{const b=el('button','',`↻ ${h.city||cname(h.cc)}: ${h.names[0]}${h.names.length>1?' +'+(h.names.length-1):''}`);b.type='button';
- b.onclick=()=>{picked=new Set(h.names);$('city').value=h.city;$('country').value=h.cc;src=h.src;drawSrc();drawNiches();$('form').requestSubmit()};return b}))}
+function drawHist(){$('history').replaceChildren(...hist.map(h=>{const b=el('button','',`↻ ${h.city||cname(h.cc)}: ${h.names[0]}${h.names.length>1?' +'+(h.names.length-1):''}${h.mode==='bad'?', плохой сайт':h.mode==='new'?', новые':''}`);b.type='button';
+ b.onclick=()=>{picked=new Set(h.names);$('city').value=h.city;$('country').value=h.cc;src=h.src;mode=h.mode||'all';drawSrc();drawNiches();drawMode();$('form').requestSubmit()};return b}))}
 $('form').onsubmit=async e=>{e.preventDefault();
  const names=[...picked].filter(n=>NICHES[n]),cc=$('country').value,city=$('city').value.trim();
  if(!names.length){$('status').textContent='Выбери хотя бы одну нишу.';return}
  if(src==='google'&&!gkey){$('status').textContent='Для Google Maps вставь ключ на вкладке «Настройки».';return}
- store('lf_cc',cc);const key=[cc,city.toLowerCase(),...names.sort()].join('|');
+ store('lf_cc',cc);const key=[mode,$('period').value,cc,city.toLowerCase(),...names.sort()].join('|');run++;auditing=false;queue=[];checked=0;$('moreAudit').hidden=true;
  ctl=new AbortController();const c=ctl;const stop=setTimeout(()=>c.abort(),180000);
  $('go').disabled=true;say(city?'Ищу, обычно меньше минуты…':'Ищу по всей стране, это долго. Если не выйдет, укажи город.');
  try{let list;
   if(src==='google')list=await google(names,city,cc,c.signal);
-  else{const box=city?await bounds(city,c.signal):'';list=(await fetchData(query(box),c.signal,say)).map(x=>toLead(x,city)).filter(l=>l.name);store('lf_last',{key,date:today(),list:list.slice(0,1500)})}
-  hist=[{names,cc,city,src},...hist.filter(h=>[h.cc,h.city.toLowerCase(),...h.names].join('|')!==key)].slice(0,6);store('lf_hist',hist);drawHist();
-  show(list,list.length?'':'Ничего не нашлось. Добавь ниши или попробуй другой город.')}
+  else{const box=city?await bounds(city,c.signal):'';list=(await fetchData(query(box),c.signal,say)).map(x=>toLead(x,city)).filter(l=>l.name);if(mode==='new'){const from=since().slice(0,10);list=list.filter(l=>l.added||l.opening>=from.slice(0,l.opening.length||10)&&l.opening)}
+   store('lf_last',{key,date:today(),list:list.slice(0,1500)})}
+  if(mode==='new'&&src==='google')list=list.filter(l=>l.soon||l.reviews<10);
+  hist=[{names,cc,city,src,mode},...hist.filter(h=>[h.mode||'all',h.cc,h.city.toLowerCase(),h.src,...h.names].join('|')!==[mode,cc,city.toLowerCase(),src,...names].join('|'))].slice(0,6);store('lf_hist',hist);drawHist();
+  if(mode==='bad'){queue=list.filter(l=>l.site||l.guess).sort((x,y)=>!!y.site-!!x.site||!!y.phone-!!x.phone);show([],queue.length?'':'Ни у кого из найденных нет известного сайта. Переключись на Google Maps.');if(queue.length)auditBatch()}
+  else show(list,list.length?'':mode==='new'?'Новых не нашлось. Увеличь период или смени город.':'Ничего не нашлось. Добавь ниши или попробуй другой город.')}
  catch(err){const old=load('lf_last',null),why=c.signal.aborted?'слишком долго':err.message;
   if(src==='osm'&&old?.key===key&&old.list.length)show(old.list,`Свежий поиск не прошёл (${why}). Показываю сохранённое от ${old.date}.`);
   else $('status').textContent=`Не получилось: ${why}.`}
@@ -275,13 +292,31 @@ const days=d=>Math.floor((Date.parse(today())-Date.parse(d))/864e5);
 const mineData=l=>({status:l.status||'Новый',note:l.note||'',date:l.date||'',verdict:l.verdict||''});
 function keep(l){mine[l.id]=l.src==='google'?{id:l.id,src:'google',placeId:l.placeId,niche:l.niche,city:l.city,cc:l.cc,title:'',...mineData({})}:{...l,...mineData(l)};persist()}
 $('saveAll').onclick=()=>{const list=filtered().filter(l=>heat(l)==='hot'&&!mine[l.id]);list.forEach(keep);toast(`Сохранено: ${list.length}`);drawList()};
+async function runAudit(url,signal){
+ const r=await fetch('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?strategy=mobile&category=performance&url='+encodeURIComponent(url)+(gkey?'&key='+encodeURIComponent(gkey):''),{signal:AbortSignal.any([signal||new AbortController().signal,AbortSignal.timeout(90000)])});
+ if(!r.ok){const m=(await r.json().catch(()=>({}))).error?.message||'';
+  if(/DNS_FAILURE|FAILED_DOCUMENT_REQUEST|ERRORED_DOCUMENT_REQUEST/.test(m))return {dead:true,speed:0,mobile:null};
+  const e=new Error(r.status===429?'лимит проверок, добавь ключ в «Настройках»':/API key|not been used|disabled|referer/i.test(m)?'ключ не подошёл: проверь, что включён PageSpeed Insights API':'сайт не проверился ('+r.status+')');e.stop=r.status===429||r.status===403||/API key/i.test(m);throw e}
+ const h=(await r.json()).lighthouseResult,x=h.audits,v=x.viewport?.score??x['viewport-insight']?.score;
+ return {speed:Math.round(h.categories.performance.score*100),mobile:v==null?null:v>=.9,https:!String(h.finalDisplayedUrl||h.finalUrl||'').startsWith('http:')}}
 async function audit(l,btn){
  btn.disabled=true;btn.textContent='Проверяю, до минуты…';
- try{const u='https://www.googleapis.com/pagespeedonline/v5/runPagespeed?strategy=mobile&category=performance&url='+encodeURIComponent(l.site||l.guess)+(gkey?'&key='+encodeURIComponent(gkey):'');
-  const r=await fetch(u);if(!r.ok)throw new Error(r.status===429?'лимит проверок, добавь ключ в «Настройках»':'сайт не проверился ('+r.status+')');
-  const h=(await r.json()).lighthouseResult,a=h.audits,v=a.viewport?.score??a['viewport-insight']?.score;
-  return {speed:Math.round(h.categories.performance.score*100),mobile:v==null?null:v>=.9}}
- catch(e){toast(e.message.slice(0,60));btn.disabled=false;btn.textContent='Оценить сайт'}}
+ try{return await runAudit(l.site||l.guess)}
+ catch(e){toast(e.message.slice(0,70));btn.disabled=false;btn.textContent='Оценить сайт'}}
+
+// режим «Плохой сайт»: проверяем по 10 штук, в список попадают только слабые
+async function auditBatch(){
+ const id=run,batch=queue.splice(0,10);if(!batch.length||auditing)return;auditing=true;$('moreAudit').hidden=true;let done=0,fail=0,stop='';
+ const one=async()=>{while(batch.length&&!stop&&id===run){const l=batch.shift();
+  try{const res=await runAudit(l.site||l.guess);if(id!==run)return;
+   if(res.dead&&!l.site){}else{l.audit=res;if(weak(l)){found.push(l);$('results').hidden=false;drawList()}}checked++}
+  catch(e){if(e.stop){stop=e.message;queue.unshift(l)}else fail++}
+  done++;if(id===run&&!stop)say(`Проверяю сайты: ${checked} готово, плохих ${found.length}…`)}};
+ say(`Проверяю сайты, это несколько минут…`);await Promise.all([one(),one()]);auditing=false;if(id!==run)return;
+ queue.unshift(...batch);
+ $('status').textContent=(stop?`Проверка остановлена: ${stop}. `:'')+`Проверено сайтов: ${checked}, плохих: ${found.length}`+(fail?`, не проверились: ${fail}`:'')+'.';
+ $('moreAudit').hidden=!queue.length;$('moreAudit').textContent=`Проверить ещё (осталось ${queue.length})`;$('results').hidden=!found.length&&!queue.length}
+$('moreAudit').onclick=auditBatch;
 
 function card(l,saved){
  const rec=saved?l:mine[l.id];
@@ -293,7 +328,9 @@ function card(l,saved){
  if(loaded){const h=heat(d);tag(h==='hot'?'Горячий':h==='warm'?'Тёплый':'Холодный',h);
   tag(noSite(d)?'Нет сайта':hasSite(d)?'Есть сайт':d.guess?'Возможно есть сайт':'Сайт неизвестен',noSite(d)?'hot':hasSite(d)?'ok':'')}
  if(d.niche)tag(d.niche);if(d.chain)tag('Сеть');
- if(d.audit){tag(`Скорость на телефоне ${d.audit.speed}/100`,d.audit.speed<50?'hot':'ok');if(d.audit.mobile===false)tag('Не под телефон','hot')}
+ if(d.audit){if(d.audit.dead)tag('Сайт не открылся при проверке','hot');else{tag(`Скорость на телефоне ${d.audit.speed}/100`,d.audit.speed<50?'hot':'ok');if(d.audit.mobile===false)tag('Не под телефон','hot');if(d.audit.https===false)tag('Без HTTPS','hot')}}
+ if(d.soon)tag('Скоро открывается','hot');else if(mode==='new'&&d.src==='google'&&!saved)tag('Мало отзывов');
+ if(d.opening)tag('Открытие: '+d.opening);if(mode==='new'&&d.added&&!saved)tag('На карте с '+d.added.split('-').reverse().join('.'))
  if(saved&&l.status==='Написал'&&l.date&&days(l.date)>=3)tag('Пора напомнить','hot');
  c.append(tags);
  const r=el('div','row');
@@ -346,7 +383,7 @@ $('file').onchange=async e=>{try{const j=JSON.parse(await e.target.files[0].text
   for(const [id,l] of Object.entries(j.mine||{})){if(!l||typeof l.name!=='string'||id==='__proto__')continue;const o={id,status:STAT.includes(l.status)?l.status:'Новый',src:['osm','google','manual'].includes(l.src)?l.src:'osm'};
    for(const k of ['name','title','placeId','niche','city','cc','address','phone','email','hours','note','date','verdict'])o[k]=typeof l[k]==='string'?l[k]:'';
    for(const k of ['site','guess','ig','fb','map'])o[k]=web(typeof l[k]==='string'?l[k]:'');
-   if(l.audit&&Number.isFinite(l.audit.speed))o.audit={speed:l.audit.speed,mobile:typeof l.audit.mobile==='boolean'?l.audit.mobile:null};mine[id]=o;n++}
+   if(l.audit&&Number.isFinite(l.audit.speed))o.audit={speed:l.audit.speed,mobile:typeof l.audit.mobile==='boolean'?l.audit.mobile:null,dead:l.audit.dead===true,https:l.audit.https!==false};mine[id]=o;n++}
   persist();drawMine();toast(`Загружено: ${n}`)}catch{toast('Этот файл не подходит')}e.target.value=''};
 
 $('gkey').value=gkey;$('gkey').oninput=()=>{gkey=$('gkey').value.trim();store('lf_gkey',gkey)};used();
