@@ -171,16 +171,21 @@ function drawSrc(){document.querySelectorAll('[data-src]').forEach(b=>b.setAttri
 document.querySelectorAll('[data-src]').forEach(b=>b.onclick=()=>{src=b.dataset.src;store('lf_src',src);drawSrc()});drawSrc();
 
 function query(box){
+ const around=box==='around',q=$('city').value.trim().replace(/["\\]/g,'');
  const names=[...picked].filter(n=>NICHES[n]);
  const tags=[...new Set(names.flatMap(n=>NICHES[n]))].map(t=>t.split('='));
  const head=box?`[out:json][timeout:40][bbox:${box}];`:`[out:json][timeout:90];area["ISO3166-1"="${$('country').value}"]["admin_level"="2"]->.a;`;
+ // запасной путь: город ищем прямо в Overpass и берём всё в 10 км от центра
+ if(around)return `[out:json][timeout:60];area["ISO3166-1"="${$('country').value}"]["admin_level"="2"]->.a;(${['name','name:ru','name:uk','name:en'].map(n=>`node(area.a)["place"~"^(city|town|village)$"]["${n}"="${q}"];`).join('')})->.p;(${tags.map(([k,v])=>`nwr(around.p:10000)["${k}"="${v}"]["name"];`).join('')});out tags center;`;
  return head+`(${tags.map(([k,v])=>`nwr["${k}"="${v}"]["name"]${box?'':'(area.a)'};`).join('')});out tags center;`}
 // границы города: отдельный лёгкий сервис OpenStreetMap, ответ запоминаем
 async function bounds(city,signal){
  const cache=load('lf_box2',{}),cc=$('country').value.toLowerCase(),key=cc+'|'+city.toLowerCase();if(Object.hasOwn(cache,key))return cache[key];
- const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes='+cc+'&featureType=settlement&limit=1&q='+encodeURIComponent(city),{signal});
- if(!r.ok)throw new Error('не удалось найти город ('+r.status+')');
- const [hit]=await r.json();if(!hit)throw new Error('такой город не нашёлся, проверь написание');
+ let found_;
+ try{const r=await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes='+cc+'&featureType=settlement&limit=1&q='+encodeURIComponent(city),{signal:AbortSignal.any([signal,AbortSignal.timeout(12000)])});
+  if(!r.ok)return 'around';found_=await r.json()}
+ catch(e){if(signal.aborted)throw e;return 'around'}
+ const [hit]=found_;if(!hit)throw new Error('такой город не нашёлся, проверь написание');
  const [s,n,w,e]=hit.boundingbox.map(Number);cache[key]=[s,w,n,e].join(',');store('lf_box2',cache);return cache[key]}
 const pause=(ms,signal)=>new Promise((ok,no)=>{const t=setTimeout(ok,ms);signal.addEventListener('abort',()=>{clearTimeout(t);no(new Error('abort'))},{once:true})});
 
